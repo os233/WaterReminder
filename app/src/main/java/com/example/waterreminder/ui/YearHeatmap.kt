@@ -59,7 +59,7 @@ internal fun YearHeatmap(
     }
     Column(Modifier.horizontalScroll(scroll).padding(vertical = 12.dp)) {
         Box(Modifier.width(cell * columns).padding(bottom = 4.dp)) {
-            for (month in 1..12 step 2) {
+            for (month in 1..12) {
                 val column = (first.withMonth(month).dayOfYear - 1 + offset) / 7
                 Text("$month 月", Modifier.offset(x = cell * column), style = MaterialTheme.typography.bodySmall)
             }
@@ -97,7 +97,15 @@ internal fun YearHeatmap(
         }
     }
     Text("空白格未记录 · 实色格有记录 · 圆心达标 · 小点未来", style = MaterialTheme.typography.bodySmall)
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    val monthRowScroll = rememberScrollState()
+    LaunchedEffect(year, selected, monthRowScroll.maxValue) {
+        if (monthRowScroll.maxValue == Int.MAX_VALUE) return@LaunchedEffect
+        val target = if (selected.year == year) {
+            (monthRowScroll.maxValue * ((selected.monthValue - 1) / 11f)).toInt()
+        } else 0
+        monthRowScroll.scrollTo(target.coerceIn(0, monthRowScroll.maxValue))
+    }
+    Row(Modifier.horizontalScroll(monthRowScroll)) {
         for (month in 1..12) {
             val date = first.withMonth(month)
             TextButton(enabled = date <= today, onClick = { openMonth(date) }) { Text("$month 月") }

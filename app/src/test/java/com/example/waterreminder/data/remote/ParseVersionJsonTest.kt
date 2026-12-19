@@ -29,6 +29,13 @@ class ParseVersionJsonTest {
     private fun validJsonWithSha(sha: String) = validJson.replace(sha64, sha)
 
     @Test
+    fun forcedUpdateRejectsNonAsciiDigestEvenWhenAlreadyCurrent() {
+        val forced = validJsonWithSha("１".repeat(64)).replace("false", "true")
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(forced, 11))
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(forced, 12))
+    }
+
+    @Test
     fun rejectsInvalidTypesAndOverflow() {
         for (raw in listOf("12.5", "4294967308", "1e2", "true", "\"12\"")) {
             assertEquals(raw, UpdateCheckResult.Failed, parseVersionJson(validJson.replace(": 12,", ": $raw,"), 0))

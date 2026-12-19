@@ -93,10 +93,11 @@ internal fun TideProgress(
                 }
             }
             if (options.bay) {
+                val base = h - 2.dp.toPx()
                 repeat(5) { n ->
                     val x = w*(.1f+n*.016f)
                     val height = h*(.08f+.05f*(n%3))
-                    drawLine(if(n%2==0) Lagoon else Shallows, Offset(x,h), Offset(x+(n-2)*4f,h-height),
+                    drawLine(if(n%2==0) Lagoon else Shallows, Offset(x, base), Offset(x+(n-2)*4f, base-height),
                         3.dp.toPx(), StrokeCap.Round)
                 }
             }

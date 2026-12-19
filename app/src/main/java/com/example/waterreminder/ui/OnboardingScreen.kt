@@ -44,7 +44,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
     var gender by rememberSaveable { mutableStateOf(UserPrefs.getUserGender(context)) }
     var weightText by rememberSaveable { mutableStateOf(UserPrefs.getUserWeightKg(context)?.toString() ?: "") }
     var activity by rememberSaveable { mutableStateOf(UserPrefs.getUserActivityLevel(context) ?: ActivityLevel.MODERATE) }
-    var goal by rememberSaveable { mutableStateOf(UserPrefs.getDailyGoal(context)) }
+    var goal by rememberSaveable { mutableIntStateOf(UserPrefs.getDailyGoal(context)) }
     var showClampNote by rememberSaveable { mutableStateOf(false) }
     var intervalHours by rememberSaveable { mutableIntStateOf(viewModel.savedInterval()) }
     var notificationAllowed by remember { mutableStateOf(true) }

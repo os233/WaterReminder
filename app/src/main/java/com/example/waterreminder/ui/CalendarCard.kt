@@ -53,7 +53,7 @@ fun CalendarView(
     Text("本月达标 $reached / $elapsed 天", style = MaterialTheme.typography.bodyMedium)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         if (maxWidth < 336.dp || LocalDensity.current.fontScale > 1.3f) {
-            Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                 for (day in 1..month.lengthOfMonth()) {
                     val date = month.atDay(day)
                     val key = date.toString()

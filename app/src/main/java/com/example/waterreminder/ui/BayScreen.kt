@@ -59,8 +59,8 @@ internal fun BayScreen(onBack: () -> Unit) {
                                 .padding(horizontal = 28.dp, vertical = 18.dp).size(56.dp))
                         }
                     }
-                    Column(Modifier.padding(horizontal = 22.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Column(Modifier.padding(start = 22.dp, top = 12.dp, end = 22.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("相遇 ${bay.days} 天", style = MaterialTheme.typography.headlineMedium)
                         Text("有记录的日子，每天只算一次。中断不会扣除，删除记录后按实际天数更新。", color = Shallows)
                         HorizontalDivider(color = NightBlue.copy(alpha = .3f))
