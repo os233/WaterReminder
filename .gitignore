@@ -30,6 +30,8 @@ keystore.properties
 /.workbuddy/
 # 其他 AI 工具的本地状态（会话计划文件等）
 /.zcode/
+# CodeBuddy 在工作区内的数据目录，同样不入库
+/.codebuddy/
 
 # ---- 已发布的 APK 归档：不入库 ----
 # APK 走 GitHub Releases 分发（.github/workflows/release.yml），不再随仓库增长。
