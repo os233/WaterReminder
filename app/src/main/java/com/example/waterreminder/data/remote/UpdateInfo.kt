@@ -15,7 +15,7 @@ data class UpdateInfo(
     val versionName: String,
     val apkUrl: String,
     val changelog: String,
-    /** APK 的 SHA-256（小写十六进制）；缺失时为 null，此时下载后不做摘要校验 */
+    /** APK 的 SHA-256（64 位十六进制）；仅兼容旧构造参数，缺失时拒绝应用内下载 */
     val sha256: String? = null,
     val forceUpdate: Boolean = false
 )

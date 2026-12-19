@@ -19,6 +19,53 @@ realme UI 会把后台应用的闹钟**整体搬到 3 天后**（`dumpsys alarm`
 常驻显示这两个入口，不会因为「看起来已放行」而隐藏 —— 那正是旧版电池优化提示失效的原因：
 条件永不成立，用户永远看不到。**别把 `isIgnoringBatteryOptimizations()` 当成「后台已放行」的判据。**
 
+**2026-10-15 复测：开机补排是成功的，被搬走的是「补排之后的那条闹钟」。** 同一台
+realme RMX3800（realme UI 16.1.0 / Android 16，构建 `RMX3800_16.0.10.500(CN01)`）上的完整时间线，
+用来把「广播没到」与「广播到了但闹钟被改写」区分开：
+
+1. 开启提醒（1 小时）→ `AlarmManager` 出现 `AlarmReceiver` 的 `RTC_WAKEUP` 闹钟，
+   `origWhen` = 排程时刻 + 1 小时；
+2. **重启设备且不打开应用** → 该闹钟重新出现，`origWhen` 与重启前**逐位一致**（说明 `BOOT_COMPLETED`
+   收到了、`restoreAlarmIfNeeded` 的幂等补排生效、prefs 里的原定时刻没被推后），
+   但同一行的 `policyWhenElapsed` 多出 `adjustment=+3d0h55m31s589ms`、`whenElapsed` 变成 +3 天 ——
+   **补排成功后 ROM 立刻把闹钟搬走**；
+3. **打开应用回到前台** → 同一条闹钟 `origWhen` 不变，`whenElapsed` 回到原定时刻附近
+   （实测 +57m38s ≈ 原定时刻）—— 前台时又被搬回来；退回后台后 1 分钟内又被改回 +3 天；
+4. **在系统里打开「应用耗电管理 → 允许完全后台行为」与「自启动」后再重启、同样不打开应用**
+   → 同一条闹钟 `origWhen` 依旧逐位不变，而 `adjustment=--`（不再后移）。
+   对照数值：放行前 `adjustment=+3d0h55m31s589ms`，放行后 `adjustment=--` ——
+   放行能消除「开机后没打开过应用」这一种情形的后移，与 2026-09-21 的结论一致；
+5. **但「放行」不等于永久免疫**：同一次实验里用 `adb shell am kill` 手动清掉仍在后台的进程后，
+   约 1 分钟再看又出现了 `adjustment=+3d0h39m47s877ms`（单次观察；第二次因应用在前台、`am kill`
+   未生效而没复现）。该后移看起来是按应用当前状态动态重算的，所以「进程被清理后是否还会被后移」
+   **尚无定论** —— 对外话术只承诺「放行后重启/后台不再被推迟」，不要承诺任何情况都不会被推迟。
+
+所以用户看到的「重启后不提醒、手动打开应用后再关闭后台就正常」，成因是第 2/3 步的差别，
+不是应用侧漏了广播或漏了补排。期间进程被 ROM 以 `o-kill(2)`（退出信息 `reason=13`）反复清理，
+从最近任务划掉则是 `remove task`；这些清理**不会**让应用进入 `stopped` 状态
+（`dumpsys package` 里始终 `stopped=false`），与上面 force-stop 那条是两回事。
+
+诊断命令（**先看系统，别看日志**）：
+
+```bash
+adb shell "dumpsys alarm | grep -n 'com.example'"                     # 闹钟在不在、何时触发、是否被 adjustment 后移
+adb shell dumpsys package com.example.waterreminder | grep stopped    # 是否被 force-stop
+adb shell dumpsys activity exit-info com.example.waterreminder | grep -E "reason=|o-kill|o-stop"
+```
+
+判读要点：`policyWhenElapsed` 里的 `adjustment=+3d…` 就是被后移的证据；
+`origWhen` 是否等于「补排前记下的值」用来区分「补排没跑」与「补排跑成功但被 ROM 搬走」。
+
+**同一台机器上 `adb logcat -s WaterReminder` 取不到应用自身日志。** 2026-10-15 实测：启动应用后
+立刻按 tag 过滤为空，而该 ROM 的日志流量控制是开着的（`persist.logd.flowctrl.on=1`）。具体原因
+尚未确认，所以排查「提醒不响」时以 `dumpsys alarm` 为准，日志只作辅助。
+
+**两个入口的可用性（2026-10-15 实测，realme UI 16.1.0）**：`ACTION_POWER_USAGE_SUMMARY` 能直接落到
+`com.oplus.battery/...PowerConsumptionActivity`（应用耗电管理页，与代码里 `openOplusPowerConsumption`
+的做法一致）；「自启动管理」对应的组件 `com.oplus.battery/...startupapp.view.StartupAppListActivity`
+在该 ROM 上**已不存在**（`am start` 报 `Activity class ... does not exist`，不只是权限问题），
+所以自启动这一项只能继续用文案写路径、让用户手动导航。
+
 **「从来没提醒过」的另一种表现：被系统 force-stop。** ROM 在后台直接 force-stop 应用后，
 AlarmManager 里所有闹钟与 PendingIntent 会被一起清掉，且被 force-stop 的应用处于 `stopped` 状态，
 **任何广播都唤不醒它**（连 `BOOT_COMPLETED` 也不行），只能靠用户手动再打开一次应用。

@@ -27,14 +27,13 @@
 
 用法：
 
-    python scripts/sync_version.py                       # 按源码版本同步 2 和 3
+    python scripts/sync_version.py                       # 默认只校验
     python scripts/sync_version.py --check               # 只校验，不写文件（CI 用）
     python scripts/sync_version.py --expect-tag v1.5.0   # 断言 tag 与 versionName 一致
     python scripts/sync_version.py --sha256 <hex>        # 同步并写入 APK 摘要（CI 发版用）
 
-本地发版**不要**跑无参数的同步 —— 那会把 version.json 的 apkUrl 指到一个还没上传的
-asset 上，老客户端点更新会 404。机器字段由 CI 在 Release 建好之后写回（见 release.yml），
-本地只要手写好 changelog，再用 --check 确认没写坏。
+无参数执行只校验。机器字段由 CI 在 Release 上传并核验摘要之后用 --sha256 写回。
+本地仅维护 changelog 和 forceUpdate。
 
 只依赖标准库。
 """
@@ -51,7 +50,6 @@ ROOT = Path(__file__).resolve().parent.parent
 GRADLE_FILE = ROOT / "app" / "build.gradle.kts"
 VERSION_JSON = ROOT / "docs" / "version.json"
 METADATA_JSON = ROOT / "app" / "release" / "output-metadata.json"
-RELEASE_DIR = ROOT / "app" / "release"
 
 
 def rel(path: Path) -> str:
@@ -76,13 +74,8 @@ def apk_file_name(version_name: str) -> str:
     return f"WaterReminder_v{version_name}_release.apk"
 
 
-def rewrite_apk_url(url: str, version_name: str) -> str:
-    """把 apkUrl 的版本段换成目标版本，同时兼容 Pages 与 GitHub Releases 两种形态。"""
-    file_name = apk_file_name(version_name)
-    if "/releases/download/" in url:
-        head = url.split("/releases/download/")[0]
-        return f"{head}/releases/download/v{version_name}/{file_name}"
-    return url.rsplit("/", 1)[0] + "/" + file_name
+def official_apk_url(version_name: str) -> str:
+    return f"https://github.com/os233/WaterReminder/releases/download/v{version_name}/{apk_file_name(version_name)}"
 
 
 def load_json(path: Path) -> dict:
@@ -92,15 +85,15 @@ def load_json(path: Path) -> dict:
 def dump_json(path: Path, data: dict) -> None:
     # newline="\n"：Windows 上文本模式默认会把 \n 写成 CRLF，而 .gitattributes 约定文本一律 LF。
     # 不加这个，每次同步后工作区副本都会变成 CRLF（入库虽会被规范化，但工作区与约定不一致）。
-    path.write_text(
-        json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-        newline="\n",
-    )
+    with path.open("w", encoding="utf-8", newline="\n") as out:
+        json.dump(data, out, indent=2, ensure_ascii=False)
+        out.write("\n")
 
 
-def cmd_sync(sha256: str | None = None) -> int:
+def cmd_sync(sha256: str) -> int:
     code, name = read_source_version()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", name) or not 0 < code <= 2_147_483_647:
+        sys.exit("[错误] 只有正式版本可以写回发布清单")
     vj = rel(VERSION_JSON)
     info = load_json(VERSION_JSON)
     changed: list[str] = []
@@ -118,19 +111,11 @@ def cmd_sync(sha256: str | None = None) -> int:
             info[key] = value
 
     url = info.get("apkUrl", "")
-    new_url = rewrite_apk_url(url, name)
+    new_url = official_apk_url(name)
     if new_url != url:
         changed.append(f"{vj}: apkUrl → {new_url}")
         info["apkUrl"] = new_url
-        # apkUrl 换了版本段，旧摘要对新包必然对不上。留着会让 App 下载后校验失败、
-        # 删掉安装包（用户装不上），所以必须清空；真实值由 CI 在发版时写回。
-        if info.get("sha256") is not None:
-            info["sha256"] = None
-            changed.append(f"{vj}: sha256 已清空（apkUrl 指向新版本，等 CI 发版时写回）")
-
-    # 显式传入的摘要写在 apkUrl 处理之后：否则「apkUrl 变了 → 清空旧摘要」
-    # 会把刚传进来的新值一起清掉。
-    if sha256 is not None and info.get("sha256") != sha256:
+    if info.get("sha256") != sha256:
         changed.append(f"{vj}: sha256 → {sha256}")
         info["sha256"] = sha256
 
@@ -177,7 +162,7 @@ def cmd_check() -> int:
     vj_name = info.get("versionName")
     apk_url = info.get("apkUrl", "")
 
-    if not isinstance(vj_code, int) or vj_code <= 0:
+    if type(vj_code) is not int or not 0 < vj_code <= 2_147_483_647:
         problems.append(f"{vj} 的 versionCode 非法：{vj_code!r}")
     elif vj_code > code:
         problems.append(
@@ -185,32 +170,14 @@ def cmd_check() -> int:
             "（多半是升了它却忘了升 app/build.gradle.kts）"
         )
 
-    if not vj_name or not re.fullmatch(r"\d+\.\d+\.\d+", str(vj_name)):
-        problems.append(f"{vj} 的 versionName 非法：{vj_name!r}（期望 x.y.z）")
+    if not isinstance(vj_name, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", vj_name):
+        problems.append(f"{vj} 的 versionName 非法（期望 x.y.z）")
+    elif apk_url != official_apk_url(vj_name):
+        problems.append("apkUrl 必须匹配官方仓库中对应正式版本的 HTTPS 下载地址")
 
-    if not apk_url.startswith("https://"):
-        problems.append(f"apkUrl 必须是 https：{apk_url!r}")
-    else:
-        expected = apk_file_name(str(vj_name))
-        actual = apk_url.rsplit("/", 1)[-1]
-        if actual != expected:
-            problems.append(
-                f"apkUrl 文件名与 versionName 不匹配：URL 里是 {actual}，应为 {expected}"
-            )
-        if "/releases/download/" in apk_url:
-            print("[提示] apkUrl 指向 GitHub Releases，请确认该 Release 已上传对应 asset。")
-        elif not (RELEASE_DIR / actual).exists():
-            problems.append(
-                f"apkUrl 指向的 {rel(RELEASE_DIR / actual)} 不存在"
-                "（Pages 上会 404，老版本客户端的更新会失败）"
-            )
-
-    # sha256 缺失不算失败：本地发版会先清空它，CI 在 Release 建好后写回真实值。
     sha256 = info.get("sha256")
-    if sha256 is None:
-        print(f"[提示] {vj} 的 sha256 为空 —— App 下载后不做摘要校验（CI 发版时会写回）。")
-    elif not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
-        problems.append(f"{vj} 的 sha256 非法：{sha256!r}（期望 64 位小写十六进制）")
+    if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-f]{64}", sha256):
+        problems.append(f"{vj} 缺少有效的 SHA-256，客户端将拒绝应用内下载")
 
     if METADATA_JSON.exists():
         elements = load_json(METADATA_JSON).get("elements") or []
@@ -264,7 +231,7 @@ def main() -> int:
 
     if args.expect_tag:
         return cmd_expect_tag(args.expect_tag)
-    return cmd_check() if args.check else cmd_sync(args.sha256)
+    return cmd_check() if args.check or args.sha256 is None else cmd_sync(args.sha256)
 
 
 if __name__ == "__main__":

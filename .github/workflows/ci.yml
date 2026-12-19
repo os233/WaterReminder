@@ -46,7 +46,5 @@ jobs:
       - name: 单元测试
         run: ./gradlew testDebugUnitTest --no-daemon
 
-      # 项目当前没有 lint baseline，先只报告不拦截；等清干净了再去掉 continue-on-error
-      - name: lint（暂不拦截）
-        continue-on-error: true
+      - name: Lint 错误门禁
         run: ./gradlew lintDebug --no-daemon

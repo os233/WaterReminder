@@ -2,12 +2,14 @@ package com.example.waterreminder.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import com.example.waterreminder.widget.WaterWidgetUpdater
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
  * 饮水记录与每日目标的单一业务出口（轻量 Repository，无接口抽象）。
@@ -28,7 +30,16 @@ class WaterRecordRepository(context: Context) {
     private val dao get() = WaterDatabase.getDatabase(appContext).waterRecordDao()
 
     /** 小部件未持有数据时的通用刷新；未添加小部件时 push 内部自会跳过 */
-    private suspend fun refreshWidget() = WaterWidgetUpdater.refresh(appContext)
+    private suspend fun refreshWidget() = withContext(NonCancellable) {
+        WaterWidgetUpdater.refresh(appContext)
+    }
+
+    internal val goals = UserPrefs.observe(appContext, UserPrefs::getDailyGoal)
+
+    internal suspend fun saveOptions(value: DisplayOptions) {
+        UserPrefs.saveOptions(appContext, value)
+        refreshWidget()
+    }
 
     // ── 观察（Flow 直接透传 DAO 查询，日期参数由调用方显式传入） ──
 
@@ -42,6 +53,8 @@ class WaterRecordRepository(context: Context) {
     fun allDailyTotals(): Flow<List<DailyTotal>> = dao.getAllDailyTotals()
 
     /** 出现过记录的全部日期（首启门控用） */
+    suspend fun hasRecords() = dao.hasRecords()
+
     fun allRecordDates(): Flow<List<String>> = dao.getAllRecordDates()
 
     // ── 写入（写完统一刷新小部件） ──
@@ -50,12 +63,28 @@ class WaterRecordRepository(context: Context) {
      * 记一笔饮品（首页快速记录 / 自定义水量），返回插入行 id 供撤销精确删除。
      * 水量合法性由调用方按 [WaterRecord.MIN_AMOUNT_ML]..[WaterRecord.MAX_AMOUNT_ML] 校验。
      */
-    suspend fun addRecord(amount: Int, drinkType: String, hydration: Double): Long {
-        val id = dao.insert(
-            WaterRecord(amount = amount, drinkType = drinkType, hydration = hydration)
-        )
+    suspend fun addRecord(amount: Int, drinkType: String, hydration: Double): Long =
+        record(amount, drinkType, hydration).id
+
+    /** 同一事务读取跨过目标前后的状态，避免其他入口并发记录造成重复庆祝。 */
+    internal suspend fun record(
+        amount: Int,
+        drinkType: String = "water",
+        hydration: Double = 1.0,
+        at: LocalDateTime = LocalDateTime.now()
+    ): Receipt {
+        require(validAmount(amount) && hydration.isFinite() && hydration > 0)
+        val date = at.toLocalDate()
+        val db = WaterDatabase.getDatabase(appContext)
+        val result = db.withTransaction {
+            val goal = currentGoal()
+            val before = dao.dailyTotalOnce(date.toString())
+            val id = dao.insert(WaterRecord(amount = amount, drinkType = drinkType, hydration = hydration, timestamp = at))
+            val total = dao.dailyTotalOnce(date.toString())
+            Receipt(id, date, total, before < goal && total >= goal)
+        }
         refreshWidget()
-        return id
+        return result
     }
 
     /** 撤销本次记录：按行 id 删除（不动其他记录） */
@@ -82,18 +111,8 @@ class WaterRecordRepository(context: Context) {
         refreshWidget()
     }
 
-    /**
-     * 通知 / 小部件快捷记录入口：固定记「水」（与主页快速卡片的三档量共用
-     * QuickAddReceiver.QUICK_AMOUNTS，但语义是水，不做饮料选择），返回记录后的
-     * 当日折算总量，供反馈通知直接使用，避免重复查询。
-     */
-    suspend fun quickAddWater(amount: Int): Int {
-        dao.insert(WaterRecord(amount = amount))
-        val todayTotal = dao.getDailyTotal(LocalDate.now().toString()).first() ?: 0
-        // 已持有当日总量，直接 push 省一次查询
-        WaterWidgetUpdater.push(appContext, todayTotal, UserPrefs.getDailyGoal(appContext))
-        return todayTotal
-    }
+    /** 旧快捷记录入口仍返回当次记录所属日期的折算总量。 */
+    suspend fun quickAddWater(amount: Int): Int = record(amount).total
 
     /**
      * 保存每日目标。目标是小部件进度分母，保存后按库内最新总量刷新小部件。
@@ -127,3 +146,6 @@ class WaterRecordRepository(context: Context) {
             WaterRecordRepository(context)
     }
 }
+
+
+internal data class Receipt(val id: Long, val date: LocalDate, val total: Int, val reached: Boolean)

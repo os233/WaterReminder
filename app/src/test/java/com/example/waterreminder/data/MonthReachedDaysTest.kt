@@ -48,4 +48,11 @@ class MonthReachedDaysTest {
         assertEquals(0, reached)
         assertEquals(7, counted)
     }
+
+    @Test
+    fun futureMonthHasNoElapsedDays() {
+        val now = java.time.LocalDate.of(2026, 12, 31)
+        assertEquals(0 to 0, WaterStats.monthReachedStats(emptyList(), 2000,
+            java.time.YearMonth.of(2027, 1), now))
+    }
 }

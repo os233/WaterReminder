@@ -8,8 +8,10 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
+import androidx.core.content.edit
 import androidx.core.content.getSystemService
-import java.util.Calendar
+import androidx.core.net.toUri
+import com.example.waterreminder.data.observe
 
 /** logcat 统一 tag：用户报障时 `adb logcat -s WaterReminder` 即可取到本应用全部诊断日志 */
 private const val TAG = "WaterReminder"
@@ -34,6 +36,8 @@ class AlarmManagerHelper(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    internal val nextTrigger = prefs.observe { prefs.getLong(KEY_NEXT_TRIGGER, 0L) }
+
     fun canScheduleExactAlarms(): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             alarmManager.canScheduleExactAlarms()
@@ -43,7 +47,7 @@ class AlarmManagerHelper(private val context: Context) {
     fun openAlarmSettings() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-            data = android.net.Uri.parse("package:${context.packageName}")
+            data = "package:${context.packageName}".toUri()
             // 非 Activity context（BroadcastReceiver）启动 Activity 必须带 NEW_TASK，
             // 否则抛 AndroidRuntimeException，直接把 receiver 崩掉
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -59,17 +63,27 @@ class AlarmManagerHelper(private val context: Context) {
             return true
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-            Log.w(TAG, "schedule exact alarm permission denied, alarm not armed")
-            Toast.makeText(context, "请先允许设置精确闹钟", Toast.LENGTH_LONG).show()
-            openAlarmSettings()
+        // 保存用户的启用意愿，恢复授权后可重新排定。
+        val next = System.currentTimeMillis() + intervalHours * 3_600_000L
+        if (armAt(next, intervalHours)) return true
+        prefs.edit {
+            putInt(KEY_INTERVAL, intervalHours)
+            putBoolean(KEY_ENABLED, true)
+            putLong(KEY_NEXT_TRIGGER, next)
+        }
+        Toast.makeText(context, "请允许精确闹钟以启用提醒", Toast.LENGTH_LONG).show()
+        openAlarmSettings()
+        return false
+    }
+
+    /** 后台接收器仅消费当前计划，忽略取消、已续排或旧间隔的广播。 */
+    internal fun consumeAlarm(interval: Int, trigger: Long): Boolean {
+        val now = System.currentTimeMillis()
+        if (!alarmIsDue(getSavedInterval(), prefs.getLong(KEY_NEXT_TRIGGER, 0), interval, trigger, now)) {
+            Log.i(TAG, "ignored stale alarm")
             return false
         }
-
-        armAt(
-            Calendar.getInstance().apply { add(Calendar.HOUR_OF_DAY, intervalHours) }.timeInMillis,
-            intervalHours
-        )
+        if (!armAt(now + interval * 3_600_000L, interval)) Log.w(TAG, "alarm rearm blocked")
         return true
     }
 
@@ -85,23 +99,31 @@ class AlarmManagerHelper(private val context: Context) {
      * +「自启动」，实测打开后延后立刻消失）。它没有公开 API、也探测不到，
      * 应用侧只能在界面上常驻引导 —— 见 `WaterReminderScreen.ReminderSection`。
      */
-    private fun armAt(triggerTime: Long, intervalHours: Int) {
+    private fun armAt(triggerTime: Long, intervalHours: Int): Boolean {
+        if (!canScheduleExactAlarms()) return false
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra("interval_hours", intervalHours)
+            putExtra(KEY_NEXT_TRIGGER, triggerTime)
         }
         val pendingIntent = PendingIntent.getBroadcast(
             context, ALARM_REQUEST_CODE, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+        try {
+            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTime, pendingIntent)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "exact alarm permission lost")
+            return false
+        }
         Log.i(TAG, "alarm armed at $triggerTime (interval=${intervalHours}h)")
 
-        prefs.edit().apply {
+        prefs.edit {
             putInt(KEY_INTERVAL, intervalHours)
             putBoolean(KEY_ENABLED, true)
             putLong(KEY_NEXT_TRIGGER, triggerTime)
-        }.apply()
+        }
+        return true
     }
 
     fun cancelAlarm() {
@@ -114,10 +136,10 @@ class AlarmManagerHelper(private val context: Context) {
         pendingIntent.cancel()
         Log.i(TAG, "alarm cancelled")
 
-        prefs.edit().apply {
+        prefs.edit {
             putBoolean(KEY_ENABLED, false)
             putLong(KEY_NEXT_TRIGGER, 0L)
-        }.apply()
+        }
     }
 
     /**
@@ -153,7 +175,7 @@ class AlarmManagerHelper(private val context: Context) {
         } else {
             // 原定时刻已过（多半是 force-stop 期间到的点）→ 重新起算，避免补一个过期的闹钟
             Log.i(TAG, "restore: scheduled time already passed, re-scheduling from now")
-            setRepeatingAlarm(interval)
+            armAt(System.currentTimeMillis() + interval * 3_600_000L, interval)
         }
     }
 
@@ -174,11 +196,11 @@ class AlarmManagerHelper(private val context: Context) {
     fun getDndEndHour(): Int = prefs.getInt(KEY_DND_END_HOUR, 8)
 
     fun setDndSettings(enabled: Boolean, startHour: Int, endHour: Int) {
-        prefs.edit()
-            .putBoolean(KEY_DND_ENABLED, enabled)
-            .putInt(KEY_DND_START_HOUR, startHour)
-            .putInt(KEY_DND_END_HOUR, endHour)
-            .apply()
+        prefs.edit {
+            putBoolean(KEY_DND_ENABLED, enabled)
+            putInt(KEY_DND_START_HOUR, startHour)
+            putInt(KEY_DND_END_HOUR, endHour)
+        }
     }
 
     /** 当前是否处于免打扰时段（支持跨午夜区间，如 22 点到次日 8 点） */
@@ -197,3 +219,7 @@ internal fun isQuietHour(hour: Int, start: Int, end: Int): Boolean = when {
     start < end -> hour in start until end
     else -> hour >= start || hour < end
 }
+
+internal fun alarmIsDue(savedInterval: Int, scheduled: Long, interval: Int, trigger: Long, now: Long) =
+    savedInterval > 0 && interval == savedInterval && scheduled > 0 && scheduled <= now &&
+        (trigger == scheduled || trigger == 0L) // 升级前创建的 PendingIntent 不带触发时间

@@ -47,11 +47,11 @@
 - `docs/version.json` 的现有顶层字段是已发布客户端兼容契约：只能新增字段，不得重命名、删除或移入嵌套对象。
 - 必须使用 `JsonParser` 逐字段显式校验；不得直接用 Gson 反序列化更新对象，以免缺失字段静默变成 `0` / `null`。
 - 版本比较必须使用整数 `versionCode`，本机版本取 `PackageInfo.longVersionCode`，API 28 以下回退到 `versionCode`；不得按 `versionName` 字符串排序。
-- `apkUrl` 仅接受 HTTPS。`sha256` 仅在其为 64 位十六进制时有效；格式非法按无摘要处理，绝不拿未校验的字符串比较。
-- 下载完成后必须先计算并核对 SHA-256，再交给安装器。摘要不一致必须删除下载包并提示重试。
+- `apkUrl` 必须与本仓库正式版本的 HTTPS Release asset 地址完全一致。为防止清单降级绕过完整性校验，`sha256` 必须为 64 位 ASCII 十六进制，客户端兼容大写。摘要缺失或非法时返回 `Failed` 并拒绝应用内下载，即使 `forceUpdate` 为真也适用。手动检查可提供固定的官方正式发布页入口。旧清单字段结构不变。
+- 下载完成广播和前台恢复只负责核对任务身份与系统状态。仅当前台用户确认安装后，在 IO 线程核对 SHA-256、包名与目标版本，再交给系统安装器。摘要不一致必须删除下载包并提示重试。
 - 安装包必须保存到应用外部私有目录：使用 `setDestinationInExternalFilesDir` 和 `getExternalFilesDir(DIRECTORY_DOWNLOADS)`；不得改到公共 Downloads。更改存储位置时必须同步核对 `res/xml/file_paths.xml` 的 `<external-files-path>`，确保 `FileProvider` 可访问。
 - `ACTION_DOWNLOAD_COMPLETE` 接收器必须以 `RECEIVER_EXPORTED` 注册，不得改为 `RECEIVER_NOT_EXPORTED`。接收器必须先校验 `downloadId`，再向 `DownloadManager` 核实状态，并执行 SHA-256 校验。
-- 更新信息检查遇到断网、非 2xx、JSON 结构错误或字段非法时只返回 `Failed`：不抛出到调用方、不弹错误、不影响其他功能。下载/安装失败按各自阶段提示；摘要校验失败须删包并提示重试。
+- 更新信息检查遇到断网、非 2xx、JSON 结构错误或字段非法时只返回 `Failed`：自动检查静默失败，手动检查须区分失败和已是最新。下载/安装失败按各自阶段提示；摘要校验失败须删包并提示重试。
 - 自动检查只有真正得到检查结果时才写 `update_prefs.last_check_at`，以维持 12 小时节流；失败请求不得压住后续重试。
 
 ### 5. 版本、Manifest 与发布边界
@@ -94,11 +94,11 @@
 | 免打扰时段、更新 JSON 逐字段校验、SHA-256、连续达标天数、日历网格、饮料 id 兜底等纯逻辑，或测试本身 | `./gradlew testDebugUnitTest`（JDK 要求同上） | JVM 单元测试通过；不等价于设备运行正确，也不覆盖 Room / 闹钟 / 界面行为 |
 | `docs/version.json`、版本同步脚本或发布相关元数据 | `python scripts/sync_version.py --check` | 检查版本字段、格式、HTTPS URL、版本名匹配、摘要格式及可用构建元数据；不要求 Manifest 版本等于当前源码版本 |
 | `.github/workflows/*.yml` | PyYAML `yaml.safe_load` 解析 | 检查 YAML 可解析；不代表 GitHub Actions 执行成功 |
-| 应用内更新下载、摘要校验、安装或其存储路径 | 设备手工验证下载 → 校验 → 安装 | 该链路没有自动化测试；未在设备走完整流程时，必须说明未实测 |
+| 应用内更新下载、摘要校验、安装或其存储路径 | 设备手工验证下载 → 校验 → 安装 | 纯逻辑测试不覆盖完整系统链路；未在设备走完整流程时，必须说明未实测 |
 | 更新检查是否请求到 GitHub | 检查成功后查看设备 `shared_prefs/update_prefs.xml` 的 `last_check_at` | 只证明检查请求得到结果，不证明版本比较、下载、校验或安装正确；用户数据须脱敏 |
 | 纯文档改动 | 检查链接、章节交叉引用、命令/字段名与现行约束一致；若触及版本 Manifest 规则，运行其校验命令 | 不要求无关 Android 构建；不得据此声称代码行为已验证 |
 
-单元测试是 `app/src/test` 下的 JUnit4 纯逻辑套件，CI 在构建后运行 `testDebugUnitTest`；lint 当前只报告、不拦截。除非任务本身明确增加测试，否则不要创建其他测试脚手架或新检查器。
+单元测试是 `app/src/test` 下的 JUnit4 纯逻辑套件，CI 在构建后运行 `testDebugUnitTest`；CI 和发布工作流均运行 `lintDebug`，错误阻断，警告保留供审查。除非任务本身明确增加测试，否则不要创建其他测试脚手架或新检查器。
 
 ### 9. 高风险行为的专项复核
 

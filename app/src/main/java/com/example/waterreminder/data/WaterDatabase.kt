@@ -29,7 +29,7 @@ class Converters {
     }
 }
 
-@Database(entities = [WaterRecord::class], version = 2, exportSchema = false)
+@Database(entities = [WaterRecord::class], version = 2, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class WaterDatabase : RoomDatabase() {
     abstract fun waterRecordDao(): WaterRecordDao
@@ -49,7 +49,7 @@ abstract class WaterDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): WaterDatabase {
             return INSTANCE ?: synchronized(this) {
-                Room.databaseBuilder(
+                INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     WaterDatabase::class.java,
                     "water_database"

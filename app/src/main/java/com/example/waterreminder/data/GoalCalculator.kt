@@ -38,6 +38,8 @@ object GoalCalculator {
         return maxOf(base + activity.extraMl, weightBased)
     }
 
+    internal fun exceedsRecommendationLimit(raw: Int) = raw > MAX_GOAL_ML
+
     fun calculateRecommendedGoal(gender: Gender, weightKg: Int?, activity: ActivityLevel): Int {
         val clamped = calculateRawGoal(gender, weightKg, activity).coerceIn(MIN_GOAL_ML, MAX_GOAL_ML)
         return ((clamped + 50) / 100) * 100

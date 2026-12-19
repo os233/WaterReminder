@@ -4,16 +4,17 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Notifications
@@ -24,14 +25,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.waterreminder.notification.AlarmReceiver
+import com.example.waterreminder.notification.isQuietHour
+import com.example.waterreminder.notification.notificationBlock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun ReminderSection() {
@@ -43,6 +52,8 @@ fun ReminderSection() {
     var dndStart by remember { mutableIntStateOf(viewModel.dndStartHour()) }
     var dndEnd by remember { mutableIntStateOf(viewModel.dndEndHour()) }
     var notificationsAllowed by remember { mutableStateOf(true) }
+    val requestNotifications = rememberNotificationRequest { notificationsAllowed = hasNotificationPermission(context) }
+    var exactAllowed by remember { mutableStateOf(viewModel.canSchedule()) }
     var batteryUnrestricted by remember { mutableStateOf(true) }
 
     // OPPO 系 ROM 的白名单状态在系统里**探测不到**（加与不加，dumpsys 里没有任何标志位变化），
@@ -63,6 +74,8 @@ fun ReminderSection() {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                exactAllowed = viewModel.canSchedule()
+                selectedInterval = viewModel.savedInterval()
                 notificationsAllowed = hasNotificationPermission(context)
                 batteryUnrestricted = isIgnoringBatteryOptimizations(context)
             }
@@ -83,8 +96,15 @@ fun ReminderSection() {
     val statusText = if (selectedInterval == 0) {
         "提醒已关闭"
     } else {
-        "每${selectedInterval}小时提醒一次"
+        if (!exactAllowed) "等待精确闹钟授权" else "每 ${selectedInterval} 小时提醒一次"
     }
+    val trigger by viewModel.nextTrigger.collectAsStateWithLifecycle(initialValue = 0L)
+    val nextText = if (selectedInterval > 0 && exactAllowed && trigger > 0L) {
+        val next = Instant.ofEpochMilli(trigger).atZone(ZoneId.systemDefault())
+        val muted = dndEnabled && isQuietHour(next.hour, dndStart, dndEnd)
+        " · 下次计划 " + next.format(DateTimeFormatter.ofPattern("M/d HH:mm")) +
+            if (muted) "（免打扰，跳过）" else ""
+    } else ""
     val dndText = if (dndEnabled) " · ${"%02d".format(dndStart)}:00–${"%02d".format(dndEnd)}:00 免打扰" else ""
     // 通知权限被拒时闹钟照常触发，通知却被系统静默丢弃 —— 界面必须讲出来，
     // 否则用户只会看到「设了提醒却从来不响」，无从判断问题在哪
@@ -143,7 +163,7 @@ fun ReminderSection() {
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "$statusText$dndText$notifText$batteryText$oplusText",
+                        text = "$statusText$nextText$dndText$notifText$batteryText$oplusText",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -182,9 +202,15 @@ fun ReminderSection() {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
+                    if (!notificationsAllowed) {
+                        Text(notificationBlock(context, AlarmReceiver.CHANNEL_ID).orEmpty())
+                        TextButton(onClick = requestNotifications) { Text("允许通知") }
+                        TextButton(onClick = { openAppSettings(context) }) { Text("系统通知设置") }
+                    }
+                    if (!exactAllowed) TextButton(onClick = viewModel::openAlarmSettings) { Text("允许精确闹钟") }
                     Text("选择每隔多久提醒一次：", modifier = Modifier.padding(bottom = 12.dp))
                     listOf(
-                        0 to ("🔕 关闭提醒" to MaterialTheme.colorScheme.error),
+                        0 to ("关闭提醒" to MaterialTheme.colorScheme.error),
                         1 to ("每小时提醒" to MaterialTheme.colorScheme.primary),
                         2 to ("每2小时提醒" to MaterialTheme.colorScheme.primary),
                         3 to ("每3小时提醒" to MaterialTheme.colorScheme.primary)
@@ -193,10 +219,10 @@ fun ReminderSection() {
                         val isSelected = selectedInterval == hours
                         Card(
                             onClick = {
-                                // 只在真的排上时才改本地状态；排不上（精确闹钟权限被拒）时保持原状，
-                                // 卡片才不会显示一个系统里并不存在的提醒。
-                                // 不自动关弹窗：选完间隔通常还要顺手设免打扰
-                                if (viewModel.setReminder(hours)) selectedInterval = hours
+                                val armed = viewModel.setReminder(hours)
+                                selectedInterval = viewModel.savedInterval()
+                                exactAllowed = viewModel.canSchedule()
+                                if (armed && hours > 0 && !notificationsAllowed) requestNotifications()
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -421,19 +447,27 @@ private fun openOplusPowerConsumption(context: Context) {
  */
 private fun openAppSettings(context: Context) {
     val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-        data = Uri.parse("package:${context.packageName}")
+        data = "package:${context.packageName}".toUri()
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
     runCatching { context.startActivity(intent) }
 }
 
-/** Android 13+ 通知是运行时权限；被拒后闹钟照常触发，但通知会被系统静默丢弃。
- *  internal：首启引导（OnboardingScreen）复用同一判定，避免两处口径不一致 */
-internal fun hasNotificationPermission(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
-    return ContextCompat.checkSelfPermission(
-        context, Manifest.permission.POST_NOTIFICATIONS
-    ) == PackageManager.PERMISSION_GRANTED
+internal fun hasNotificationPermission(context: Context): Boolean =
+    notificationBlock(context, AlarmReceiver.CHANNEL_ID) == null
+
+@Composable
+internal fun rememberNotificationRequest(onResult: () -> Unit): () -> Unit {
+    val context = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onResult() }
+    return {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!hasNotificationPermission(context)) {
+            openAppSettings(context)
+        }
+    }
 }
 
 /**
@@ -453,7 +487,7 @@ private fun isIgnoringBatteryOptimizations(context: Context): Boolean {
  */
 private fun requestIgnoreBatteryOptimization(context: Context) {
     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-        data = Uri.parse("package:${context.packageName}")
+        data = "package:${context.packageName}".toUri()
     }
     // 部分 ROM 会拦这个 intent，不能让 Compose 的点击回调跟着崩
     runCatching { context.startActivity(intent) }

@@ -3,7 +3,6 @@ package com.example.waterreminder.data.remote
 import com.google.gson.JsonSyntaxException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,15 +26,31 @@ class ParseVersionJsonTest {
         }
     """.trimIndent()
 
-    private fun validJsonWithSha(sha: String): String = """
-        {
-          "versionCode": 12,
-          "versionName": "0.2.0",
-          "apkUrl": "https://a/v0.2.0.apk",
-          "sha256": "$sha",
-          "forceUpdate": false
+    private fun validJsonWithSha(sha: String) = validJson.replace(sha64, sha)
+
+    @Test
+    fun rejectsInvalidTypesAndOverflow() {
+        for (raw in listOf("12.5", "4294967308", "1e2", "true", "\"12\"")) {
+            assertEquals(raw, UpdateCheckResult.Failed, parseVersionJson(validJson.replace(": 12,", ": $raw,"), 0))
         }
-    """.trimIndent()
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(validJson.replace("\"0.2.0\"", "true"), 0))
+    }
+
+    @Test
+    fun rejectsUntrustedOrMismatchedDownload() {
+        for (bad in listOf("github.com.example.org", "github.com@evil.org", "evil.org", "github.com:8443")) {
+            assertEquals(bad, UpdateCheckResult.Failed, parseVersionJson(validJson.replace("github.com", bad), 0))
+        }
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(validJson.replace("download/v0.2.0", "download/v2"), 0))
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(validJson.replace("os233", "other"), 0))
+    }
+
+    @Test
+    fun missingDigestBlocksEvenForcedUpdate() {
+        val missing = validJson.lines().filterNot { "sha256" in it }.joinToString("\n")
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(missing.replace("false", "true"), 0))
+        assertEquals(UpdateCheckResult.Failed, parseVersionJson(validJson.replace("\"$sha64\"", "null"), 0))
+    }
 
     @Test
     fun `字段齐全且版本更高时返回Available并逐字段映射`() {
@@ -112,7 +127,7 @@ class ParseVersionJsonTest {
 
     @Test
     fun `changelog缺失时映射为空串`() {
-        val j = """{"versionCode": 12, "versionName": "0.2.0", "apkUrl": "https://a/b.apk"}"""
+        val j = validJson.lines().filterNot { "changelog" in it }.joinToString("\n")
         val info = (parseVersionJson(j, 11) as UpdateCheckResult.Available).info
         assertEquals("", info.changelog)
     }
@@ -125,26 +140,22 @@ class ParseVersionJsonTest {
     }
 
     @Test
-    fun `sha256长度不对或含非十六进制字符时按无摘要处理`() {
+    fun `sha256长度不对或含非十六进制字符时拒绝下载`() {
         for (bad in listOf(
             "a".repeat(63), // 少一位
             "a".repeat(65), // 多一位
             "g".repeat(64), // 非十六进制
             ""              // 空串
         )) {
-            val info = (parseVersionJson(validJsonWithSha(bad), 11) as UpdateCheckResult.Available).info
-            assertNull("sha256=\"$bad\" 应视为缺失", info.sha256)
+            assertEquals(UpdateCheckResult.Failed, parseVersionJson(validJsonWithSha(bad), 11))
         }
     }
 
     @Test
     fun `forceUpdate缺失或类型非法按false`() {
-        val missing = """{"versionCode": 12, "versionName": "0.2.0", "apkUrl": "https://a/b.apk"}"""
+        val missing = validJson.replace(",\n  \"forceUpdate\": false", "")
         assertFalse((parseVersionJson(missing, 11) as UpdateCheckResult.Available).info.forceUpdate)
-
-        // 字符串 "true" 不是布尔，不能猜
-        val wrongType =
-            """{"versionCode": 12, "versionName": "0.2.0", "apkUrl": "https://a/b.apk", "forceUpdate": "true"}"""
+        val wrongType = validJson.replace("false", "\"true\"")
         assertFalse((parseVersionJson(wrongType, 11) as UpdateCheckResult.Available).info.forceUpdate)
 
         val explicit = validJsonWithSha(sha64).replace("\"forceUpdate\": false", "\"forceUpdate\": true")
@@ -153,15 +164,7 @@ class ParseVersionJsonTest {
 
     @Test
     fun `未知新增字段被忽略_兼容契约只增不改`() {
-        val extended = """
-            {
-              "someFutureField": {"nested": [1, 2]},
-              "versionCode": 12,
-              "versionName": "0.2.0",
-              "apkUrl": "https://a/b.apk",
-              "forceUpdate": false
-            }
-        """.trimIndent()
+        val extended = validJson.replaceFirst("{", "{\"someFutureField\":{\"nested\":[1,2]},")
         val result = parseVersionJson(extended, currentVersionCode = 11)
         assertTrue(result is UpdateCheckResult.Available)
     }

@@ -1,214 +1,124 @@
 package com.example.waterreminder.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.NewReleases
-import androidx.compose.material.icons.filled.Update
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import com.example.waterreminder.data.remote.UpdateInfo
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.waterreminder.data.remote.*
+import kotlinx.coroutines.launch
 
 @Composable
-fun UpdateDialog(
-    info: UpdateInfo,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    Dialog(
+fun UpdateDialog(info: UpdateInfo, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // 顶部渐变装饰
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(100.dp)
-                        .background(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                                )
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Filled.NewReleases,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "发现新版本",
-                            color = Color.White,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+        title = { Text("发现新版本 " + info.versionName) },
+        text = { Text(info.changelog, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { Button(onClick = onConfirm) { Text("下载更新") } },
+        dismissButton = { if (!info.forceUpdate) TextButton(onClick = onDismiss) { Text("稍后") } }
+    )
+}
+
+@Composable
+internal fun UpdateHost(activity: ComponentActivity, content: @Composable (() -> Unit) -> Unit) {
+    val checker = remember(activity) { UpdateChecker(activity) }
+    val coordinator = UpdateDownloadCoordinator
+    val state by coordinator.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var offer by remember { mutableStateOf<UpdateInfo?>(null) }
+    var showStatus by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+
+    suspend fun check(manual: Boolean) {
+        if (checking) return
+        if (state != DownloadState.Idle) {
+            showStatus = true
+            return
+        }
+        checking = true
+        try {
+            when (val result = checker.checkForUpdate(manual)) {
+                is UpdateCheckResult.Available -> offer = result.info
+                UpdateCheckResult.UpToDate -> if (manual) Toast.makeText(activity, "已是最新版本", Toast.LENGTH_SHORT).show()
+                UpdateCheckResult.Failed -> failed = manual
+            }
+        } finally {
+            checking = false
+        }
+    }
+
+    LaunchedEffect(Unit) { check(false) }
+    LaunchedEffect(state) {
+        if (state is DownloadState.Problem || state == DownloadState.Ready) showStatus = true
+    }
+    content { scope.launch { check(true) } }
+
+    if (failed) {
+        AlertDialog(
+            onDismissRequest = { failed = false },
+            title = { Text("无法确认更新") },
+            text = { Text("网络不可用或发布信息未通过完整性检查。已停止应用内下载。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    failed = false
+                    try {
+                        activity.startActivity(Intent(Intent.ACTION_VIEW, (RELEASES_PAGE + "/latest").toUri()))
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        Toast.makeText(activity, "找不到浏览器", Toast.LENGTH_SHORT).show()
                     }
-                }
-
-                Column(
-                    modifier = Modifier.padding(24.dp)
-                ) {
-                    // 版本信息
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    imageVector = Icons.Filled.Update,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "最新版本",
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                text = info.versionName,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    // 更新内容
-                    Text(
-                        text = "更新内容",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 180.dp)
-                                .padding(14.dp)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            // changelog 来自 docs/version.json 的 changelog 字段（人工手写），按轻 Markdown 渲染：
-                            // `#` 开头的行当小标题，其余行当条目
-                            info.changelog.split("\n")
-                                .map { it.trim() }
-                                .filter { it.isNotEmpty() }
-                                .forEach { line ->
-                                    if (line.startsWith("#")) {
-                                        Text(
-                                            text = line.trimStart('#', ' '),
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                        )
-                                    } else {
-                                        Row(
-                                            modifier = Modifier.padding(vertical = 3.dp),
-                                            verticalAlignment = Alignment.Top
-                                        ) {
-                                            Text(
-                                                text = "•",
-                                                fontSize = 14.sp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(end = 8.dp)
-                                            )
-                                            Text(
-                                                text = line.trimStart('-', '*', '•', ' ').replace("**", ""),
-                                                fontSize = 14.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                lineHeight = 20.sp
-                                            )
-                                        }
-                                    }
-                                }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(24.dp))
-
-                    // 按钮
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (!info.forceUpdate) {
-                            OutlinedButton(
-                                onClick = onDismiss,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            ) {
-                                Text("稍后", fontSize = 15.sp)
-                            }
-                        }
-                        Button(
-                            onClick = onConfirm,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("立即更新", fontSize = 15.sp)
-                        }
-                    }
-                }
+                }) { Text("查看正式发布页") }
+            },
+            dismissButton = { TextButton(onClick = { failed = false }) { Text("关闭") } }
+        )
+    } else if (state == DownloadState.Idle) {
+        offer?.let { info ->
+            UpdateDialog(info, { if (!info.forceUpdate) offer = null }) {
+                checker.downloadAndInstall(info.apkUrl, info.sha256)
+                offer = null
+                showStatus = true
             }
         }
+    } else if (showStatus) {
+        val busy = state == DownloadState.Verifying
+        val ready = state == DownloadState.Ready
+        val error = state as? DownloadState.Problem
+        AlertDialog(
+            onDismissRequest = { showStatus = false },
+            title = { Text(when {
+                busy -> "正在校验安装包"
+                ready -> "更新已下载"
+                error != null -> "更新未完成"
+                else -> "正在下载更新"
+            }) },
+            text = {
+                Column {
+                    if (busy || state == DownloadState.Downloading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(error?.message ?: if (ready) "将核对文件摘要、包名及版本，再打开系统安装器。"
+                        else "可稍后从设置中的检查更新继续。")
+                }
+            },
+            confirmButton = {
+                if (ready) Button(onClick = {
+                    if (!checker.checkInstallPermission()) checker.requestInstallPermission()
+                    else {
+                        scope.launch { coordinator.install(activity) }
+                    }
+                }) { Text("校验并安装") }
+                else TextButton(onClick = { showStatus = false }) { Text("稍后") }
+            },
+            dismissButton = {
+                if (!busy) TextButton(onClick = { coordinator.cancel(activity) }) {
+                    Text(if (error != null) "清除并关闭" else "取消更新")
+                }
+            }
+        )
     }
 }

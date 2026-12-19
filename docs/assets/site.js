@@ -53,9 +53,13 @@
   }
 
   function findApk(release) {
-    var assets = (release && release.assets) || [];
+    var assets = release.assets || [];
+    var file = 'WaterReminder_' + release.tag_name + '_release.apk';
     for (var i = 0; i < assets.length; i++) {
-      if (/\.apk$/i.test(assets[i].name)) return assets[i];
+      if (assets[i].name === file && assets[i].state === 'uploaded' &&
+          assets[i].browser_download_url === RELEASES_PAGE + '/download/' + release.tag_name + '/' + file) {
+        return assets[i];
+      }
     }
     return null;
   }
@@ -160,7 +164,7 @@
    */
   function findStableRelease(expectedTag) {
     return apiGet('/releases/tags/' + encodeURIComponent(expectedTag)).then(function (r) {
-      if (!r || r.draft) return null;
+      if (!r || r.draft || r.prerelease || r.tag_name !== expectedTag) return null;
       return findApk(r) ? r : null;
     });
   }
@@ -176,7 +180,7 @@
     });
     linkAll('[data-release-link]', RELEASES_PAGE);
     document.querySelectorAll('[data-latest-notes]').forEach(function (el) {
-      el.innerHTML = '<p class="notice">GitHub 上没有可下载的正式版本（预发布版不计入）。' +
+      el.innerHTML = '<p class="notice">暂时无法确认正式安装包。' +
         '按钮已指向 <a href="' + RELEASES_PAGE + '">Releases 页面</a>。</p>';
     });
   }
@@ -197,7 +201,7 @@
     setText('[data-latest-size]',
       formatSize(apk.size) + (apk.download_count ? ' · 已下载 ' + apk.download_count + ' 次' : ''));
 
-    var digest = apk.digest ? String(apk.digest).replace(/^sha256:/, '') : (meta.sha256 || '');
+    var digest = /^sha256:[0-9a-f]{64}$/.test(apk.digest) ? apk.digest.slice(7) : '';
     setText('[data-latest-sha256]', digest ? 'SHA-256 ' + digest : '');
 
     document.querySelectorAll('[data-latest-notes]').forEach(function (el) {
@@ -221,20 +225,9 @@
 
   function loadLatest() {
     loadManifest().then(function (manifest) {
-      /* 清单缺失 → 没有「期望的版本号」可比对，只能问 GitHub 自己 */
-      if (!manifest || !manifest.versionName) {
-        return apiGet('/releases/latest').then(function (release) {
-          if (!release || release.draft) return renderNoRelease('暂无正式版本');
-          var apk = findApk(release);
-          if (!apk) return renderNoRelease('暂无正式版本');
-          return renderLatest(apk, {
-            version: cleanVersion(release.tag_name),
-            date: formatDate(release.published_at),
-            title: release.name,
-            notes: release.body,
-            htmlUrl: release.html_url
-          });
-        });
+      if (!manifest || typeof manifest.versionName !== 'string' ||
+          !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(manifest.versionName)) {
+        return renderNoRelease('暂无正式版本');
       }
 
       var version = cleanVersion(manifest.versionName);
@@ -245,6 +238,9 @@
            也容易被误读成「v0.0.1 是最新版」。 */
         if (!release) return renderNoRelease('尚无可下载的安装包');
         var apk = findApk(release);
+        if (apk.digest && manifest.sha256 && apk.digest !== 'sha256:' + String(manifest.sha256).toLowerCase()) {
+          return renderNoRelease('发布摘要不一致，已暂停下载');
+        }
         return renderLatest(apk, {
           version: version,
           date: formatDate(release.published_at),
@@ -288,12 +284,7 @@
   /*
    * 更新日志页的兜底：API 取不到时读同域的 version.json。
    *
-   * 首页与下载页一直有这条退路，更新日志页原本没有 —— 同一个站点在限流时会
-   * 自相矛盾：旁边两页照样显示版本号，更新日志页却只剩一句「暂时取不到」，
-   * 看起来就像「没有发布过任何版本」。API 返回空列表时同样走这里：那多半是
-   * Release 被删掉了。用「本站清单」标签说明数据来源，不冒充 Release 记录。
-   *
-   * 代价：version.json 只有一条记录，所以这里只能显示最新正式版，不是完整历史。
+   * 仅显示来源和说明，不能把尚未核实的清单地址用作下载链接。
    */
   function loadChangelogFromStatic() {
     var host = document.querySelector('[data-changelog]');
@@ -304,13 +295,10 @@
         showFailure('[data-changelog]', '暂时取不到更新日志，可以直接去 GitHub Releases 查看。');
         return;
       }
-      var apkUrl = v.apkUrl || '';
       host.innerHTML =
         releaseCard({
           version: 'v' + cleanVersion(v.versionName),
           notes: v.changelog,
-          apkUrl: apkUrl,
-          apkName: apkUrl ? decodeURIComponent(apkUrl.split('/').pop().split('?')[0]) : '',
           static: true
         }) +
         '<p class="notice">这条记录来自本站的版本清单，只含最新正式版；' +

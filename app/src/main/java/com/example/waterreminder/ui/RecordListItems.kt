@@ -1,8 +1,7 @@
 package com.example.waterreminder.ui
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,14 +42,9 @@ fun SwipeDismissRecordItem(
     val currentOnDelete by rememberUpdatedState(onDelete)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            // 返回 true 让手势完整落位；列表随后随 Flow 移除该项，
-            // 撤销重插的是新的组合项，不会残留已滑动状态
-            if (value == SwipeToDismissBoxValue.EndToStart) {
-                currentOnDelete()
-                true
-            } else {
-                false
-            }
+            // 以数据库实际结果为准，写入失败时记录仍可操作。
+            if (value == SwipeToDismissBoxValue.EndToStart) currentOnDelete()
+            false
         }
     )
     SwipeToDismissBox(
@@ -86,29 +81,25 @@ fun SwipeDismissRecordItem(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HistoryRecordItem(
     record: WaterRecord,
     onLongClick: () -> Unit
 ) {
     val drink = DrinkType.byId(record.drinkType)
-    val effective = WaterStats.effectiveAmount(record.amount, record.hydration).toInt()
+    val effective = com.example.waterreminder.data.CsvExport.formatAmount(WaterStats.effectiveAmount(record.amount, record.hydration))
     val time = record.timestamp.format(DateTimeFormatter.ofPattern("HH:mm"))
 
     // 扁平记录行：不再嵌套卡片，挂在历史页记录分组内
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(
-                onClick = {},
-                onLongClick = onLongClick
-            )
+            .pointerInput(record.id) { detectTapGestures(onLongPress = { onLongClick() }) }
             .padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
                     .size(36.dp)
@@ -146,12 +137,9 @@ fun HistoryRecordItem(
             }
         }
 
-        Text(
-            text = "+${record.amount}",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        IconButton(onClick = onLongClick) {
+            Icon(Icons.Default.Delete, "删除这条记录", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -1,14 +1,11 @@
 package com.example.waterreminder.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -18,7 +15,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.waterreminder.data.WaterStats
@@ -30,8 +26,11 @@ import java.time.LocalDate
  * 不再自带卡片底——挂在历史页统计分组卡内，由外层提供表面。
  */
 @Composable
-fun WeeklyStatsSection(weekData: List<Pair<LocalDate, Int>>, goal: Int, today: LocalDate) {
-    val summary = remember(weekData, goal) { WaterStats.weeklySummary(weekData, goal) }
+fun WeeklyStatsSection(
+    weekData: List<Pair<LocalDate, Int>>, goal: Int, today: LocalDate,
+    summary: WaterStats.WeeklySummary = WaterStats.weeklySummary(weekData, goal),
+    onSelect: ((LocalDate) -> Unit)? = null
+) {
     val avg = summary.average
     val reachedColor = MaterialTheme.successColor
     val barColor = MaterialTheme.colorScheme.primary
@@ -44,21 +43,7 @@ fun WeeklyStatsSection(weekData: List<Pair<LocalDate, Int>>, goal: Int, today: L
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.BarChart,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "最近 7 天",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+            Text("近 7 天", style = MaterialTheme.typography.titleLarge)
             Text(
                 text = "达标 ${summary.reachedDays}/7 天",
                 fontSize = 12.sp,
@@ -71,12 +56,12 @@ fun WeeklyStatsSection(weekData: List<Pair<LocalDate, Int>>, goal: Int, today: L
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(96.dp)
+                .height(132.dp)
                 // Canvas 对 TalkBack 是不透明的；给一句概述代替逐日播报
                 .semantics {
                     contentDescription =
                         "最近 7 天饮水柱状图：达标 ${summary.reachedDays} 天" +
-                            if (avg > 0) "，有记录日均 $avg 毫升" else ""
+                            if (summary.loggedDays > 0) "，有记录日均 $avg 毫升" else ""
                 }
         ) {
             val maxVal = maxOf(goal.toFloat(), (weekData.maxOfOrNull { it.second } ?: 0).toFloat()) * 1.15f
@@ -108,24 +93,23 @@ fun WeeklyStatsSection(weekData: List<Pair<LocalDate, Int>>, goal: Int, today: L
         Spacer(modifier = Modifier.height(6.dp))
 
         Row(modifier = Modifier.fillMaxWidth()) {
-            weekData.forEach { (date, _) ->
-                val isToday = date == today
-                Text(
-                    text = "日一二三四五六"[date.dayOfWeek.value % 7].toString(),
-                    modifier = Modifier.weight(1f),
-                    textAlign = TextAlign.Center,
-                    fontSize = 11.sp,
-                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isToday) barColor else labelColor
-                )
+            weekData.forEach { (date, ml) ->
+                val enabled = onSelect != null
+                val click = if (enabled) Modifier.clickable { onSelect?.invoke(date) } else Modifier
+                Box(Modifier.weight(1f).heightIn(min = 48.dp).then(click).semantics {
+                    contentDescription = "$date，折算补水 $ml 毫升" + if (ml >= goal) "，已达标" else ""
+                }, contentAlignment = Alignment.Center) {
+                    Text(if (date == today) "今" else "日一二三四五六"[date.dayOfWeek.value % 7].toString(),
+                        fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal,
+                        color = if (date == today) barColor else labelColor)
+                }
             }
         }
-
-        if (avg > 0) {
+        if (summary.loggedDays > 0) {
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "有记录日均 $avg ml",
-                fontSize = 11.sp,
+                fontSize = 13.sp,
                 color = labelColor
             )
         }

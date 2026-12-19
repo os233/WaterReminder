@@ -73,7 +73,7 @@ cp keystore.properties.example keystore.properties
 ```
 ├── AGENTS.md                    # AI 代理必须遵守的仓库硬边界与技术约束
 ├── programs.md                  # AI 代理的职责原则、任务处理方式与汇报要求
-├── .github/workflows/           # CI：ci.yml（Manifest 校验 → 编译 → 单元测试 → lint 只报告）、release.yml（构建签名 APK 发到 Releases）
+├── .github/workflows/           # CI：ci.yml（Manifest 校验 → 编译 → 单元测试 → lint 错误阻断）、release.yml（构建签名 APK 发到 Releases）
 ├── build.gradle.kts             # AGP / Kotlin / KSP 插件版本；app/build.gradle.kts 里是版本号与依赖
 ├── gradle/ · gradlew            # Gradle wrapper（8.11.1，只走 wrapper）
 ├── scripts/
@@ -81,8 +81,9 @@ cp keystore.properties.example keystore.properties
 │   └── sync_version.py          # 同步 / 校验版本文件与源码版本号（CI 用它写回 Manifest）
 ├── docs/                        # GitHub Pages 官网（Pages 源就是这个目录）+ 本仓库的主题文档
 │   ├── index.html               # 首页
-│   ├── download/ changelog/     # 下载页、更新日志（前端现读 Releases API，失败退到 version.json）
+│   ├── download/ changelog/     # 下载页、更新日志（官网核对正式包，仅日志允许清单兜底）
 │   ├── docs/ privacy/           # 使用文档、隐私政策
+│   ├── ACCEPTANCE.md            # 分批自动检查、真机验收和回滚
 │   ├── KNOWN_ISSUES.md          # 已知问题与局限（「提醒不响」的排查入口也在这里）
 │   ├── USAGE.md DEVELOPMENT.md  # 功能与使用说明、开发与构建（本文件）
 │   ├── RELEASE.md BACKGROUND.md # 发布与维护、后台提醒与 ROM 行为
@@ -102,12 +103,16 @@ cp keystore.properties.example keystore.properties
         │   ├── WaterDatabase.kt     # 数据库与迁移
         │   ├── WaterRecordRepository.kt # 饮水记录 / 目标的单一业务出口：写库后统一刷新小部件，UI 与快捷广播共用
         │   ├── WaterStats.kt        # 统计口径纯函数（连续天数、月度达标、周窗口、水合折算）
+        │   ├── BayProgress.kt       # 根据不同记录日计算伙伴进度
+        │   ├── WeeklyReport.kt      # 区分未记录和折算取整为 0
         │   ├── DrinkType.kt         # 饮品类型与水合系数
         │   ├── GoalCalculator.kt    # 个性化每日目标计算（EFSA 口径，纯函数，含手动目标取整/夹紧）
         │   ├── CsvExport.kt         # CSV 导出格式化（纯函数）
         │   ├── UserPrefs.kt         # SharedPreferences（每日目标、引导与个人资料）
         │   └── remote/
-        │       ├── UpdateChecker.kt # 读 Pages 的 version.json 检查更新、下载并校验 SHA-256 后安装
+        │       ├── UpdateChecker.kt # 读取并校验 Pages 发布清单
+        │       ├── UpdateDownloadCoordinator.kt # 系统下载、恢复、前台校验与安装
+        │       ├── UpdateDownloadSession.kt     # 任务身份与安装条件
         │       └── UpdateInfo.kt    # 一次可用更新的数据（对应 version.json 的顶层字段）
         ├── notification/
         │   ├── AlarmManagerHelper.kt # 闹钟调度（setExactAndAllowWhileIdle）、免打扰判断、按原定时刻补排
@@ -115,16 +120,18 @@ cp keystore.properties.example keystore.properties
         │   ├── QuickAddReceiver.kt  # 通知 / 小部件快捷记录：经 WaterRecordRepository 写库 + 静默反馈
         │   └── BootReceiver.kt      # 开机 / 覆盖安装后恢复
         ├── widget/
-        │   ├── WaterWidgetProvider.kt  # 4×2 桌面小部件
+        │   ├── WaterWidgetProvider.kt  # 多尺寸桌面组件及实例生命周期
         │   └── WaterWidgetUpdater.kt   # 进度渲染与推送（数据变更方调用）
         └── ui/                      # 首页 / 历史页装配、引导页、拆分后的卡片与对话框组件、
             HomeViewModel.kt         # 首页业务操作：记一笔 / 撤销 / 改目标（数据走 repository）
             HistoryViewModel.kt      # 历史页业务操作：删除 / 撤销 / 清空 / CSV 导出
             ReminderViewModel.kt     # 提醒设置：持有 AlarmManagerHelper，排定决策与免打扰保存
             OnboardingViewModel.kt   # 引导落库编排（个人资料、目标、提醒、小部件）
-            WaterProgress.kt         # 水球波浪进度
+            TideProgress.kt          # 静态潮汐与短暂记录反馈
+            SettingsScreen.kt        # 目标、提醒、外观、更新和隐私
+            BayScreen.kt             # 可选陪伴、图鉴与背景场景
             RememberToday.kt         # 生命周期感知的「今天」，界面统一日期源
-            └── theme/               # 主题配色（品牌蓝、深色模式、success 语义色）
+            └── theme/               # 主题配色（海湾配色、深色模式、可选动态色、success 语义色）
 ```
 
 ## 数据模型
@@ -144,6 +151,7 @@ data class WaterRecord(
 ```
 
 数据库当前版本为 2，v1 → v2 的迁移新增了 `drinkType` 与 `hydration` 两列。
+`app/schemas/` 留存 v1 和 v2 的 Room 导出。v1 由历史提交 `e63803c` 的数据库定义重新生成。v2 继续用 ISO 本地时间存储，跨时区保留记录原日期。设备验证见 [验收清单](ACCEPTANCE.md)。
 Room 实体变更必须提供对应 Migration，禁止 destructive migration —— 饮水记录是用户唯一数据。
 
 ## 技术栈
@@ -160,4 +168,4 @@ Room 实体变更必须提供对应 Migration，禁止 destructive migration —
   `local.properties`（含本机 SDK 绝对路径）同样不入库，clone 后用 Android Studio 打开会自动生成
 - 换行符由 `.gitattributes` 统一：文本文件一律 LF 入库，`*.bat` 保持 CRLF。
   Linux CI 上 `./gradlew` 若是 CRLF 会直接报 `bash\r: No such file or directory`
-- lint 目前只报告、不拦截
+- CI 与发版均执行 `./gradlew testDebugUnitTest lintDebug`，错误阻断，警告需复核。

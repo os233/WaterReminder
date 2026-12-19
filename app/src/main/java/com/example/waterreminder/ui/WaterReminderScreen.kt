@@ -1,418 +1,182 @@
 package com.example.waterreminder.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.clickable
+import android.database.sqlite.SQLiteException
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.WaterDrop
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.waterreminder.data.DrinkType
-import com.example.waterreminder.data.GoalCalculator
-import com.example.waterreminder.data.WaterRecord
-import com.example.waterreminder.data.WaterStats
-import kotlinx.coroutines.delay
+import com.example.waterreminder.R
+import com.example.waterreminder.chineseDate
+import com.example.waterreminder.data.*
+import com.example.waterreminder.ui.theme.LocalOptions
 import kotlinx.coroutines.launch
-import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @Composable
 fun WaterReminderScreen(
     onHistoryClick: () -> Unit,
     onCheckUpdate: () -> Unit,
     onRerunOnboarding: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSettings: (() -> Unit)? = null,
+    onBay: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val viewModel: HomeViewModel = viewModel(factory = HomeViewModel.factory(context))
-
-    var showGoalDialog by remember { mutableStateOf(false) }
-    var selectedDrink by remember { mutableStateOf(DrinkType.WATER) }
-    var showCustomDialog by remember { mutableStateOf(false) }
-    var customAmount by remember { mutableStateOf("") }
-    var showAboutDialog by remember { mutableStateOf(false) }
-
-    // 「今天」由 rememberToday() 统一驱动：进入 STARTED 立即重算，可见期间每分钟兜底。
-    // ⚠️ 不要改回 delay(到下一个午夜) —— delay 走的是 CLOCK_MONOTONIC / uptimeMillis，
-    // 熄屏与深度睡眠期间不前进，后台放置一夜后 deadline 到不了，界面会一直停在旧日期。
+    val options = LocalOptions.current
+    val feedback = LocalHapticFeedback.current
+    val snack = remember { SnackbarHostState() }
     val today = rememberToday()
-
-    val goal by viewModel.goal.collectAsState()
-    val todayTotal by remember(today) { viewModel.dailyTotal(today.toString()) }
-        .collectAsState(initial = 0)
-    // 数字滚动：记录后总数平滑增长（即时反馈，Neer/HydroTracker 式）
-    val animatedTotal by animateIntAsState(
-        targetValue = todayTotal ?: 0,
-        animationSpec = tween(durationMillis = 500),
-        label = "total"
-    )
-    val allTotals by viewModel.allDailyTotals.collectAsState(initial = emptyList())
-
-    val percent = (todayTotal?.toFloat() ?: 0f) / goal
-    val animatedProgress by animateFloatAsState(
-        targetValue = percent.coerceIn(0f, 1f),
-        label = "progress"
-    )
-
-    // 连续天数依赖「今天」：必须把 today 作为 key，否则跨天后仍按旧日期计算
-    val streak = remember(allTotals, goal, today) { WaterStats.computeStreak(allTotals, goal, today) }
-
-    // 首次达成今日目标时播放一次庆祝动画（本次会话内不重复）
-    val goalReached = (todayTotal ?: 0) >= goal
-    var celebrate by remember { mutableStateOf(false) }
-    var celebrated by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(goalReached) {
-        if (goalReached && !celebrated) {
-            celebrated = true
-            celebrate = true
-            delay(2600)
-            celebrate = false
-        }
+    val goal by viewModel.goal.collectAsStateWithLifecycle()
+    var retry by remember { mutableIntStateOf(0) }
+    var unavailable by remember(retry) { mutableStateOf(false) }
+    val days = viewModel.allDailyTotals.collectRecords(retry) { unavailable = true }
+    val total = days?.firstOrNull { it.recordDate == today.toString() }?.total ?: 0
+    val streak = remember(days, goal, today) { WaterStats.computeStreak(days.orEmpty(), goal, today) }
+    val bay = remember(days, options.bay, today) {
+        if (options.bay) BayProgress.from(days.orEmpty(), today) else null
     }
+    var selectedDrink by rememberSaveable { mutableStateOf(DrinkType.WATER) }
+    var showGoalDialog by rememberSaveable { mutableStateOf(false) }
+    var showCustomDialog by rememberSaveable { mutableStateOf(false) }
+    var customAmount by rememberSaveable { mutableStateOf("") }
+    var showAbout by remember { mutableStateOf(false) }
+    var pulse by remember(today) { mutableLongStateOf(0) }
+    var celebratedDate by rememberSaveable { mutableStateOf<String?>(null) }
 
-    val currentDate = remember(today) {
-        today.format(DateTimeFormatter.ofPattern("yyyy年M月d日 EEEE"))
+    fun recordDrink(drink: DrinkType, amount: Int) {
+        scope.launch {
+            try {
+                val receipt = viewModel.record(drink, amount)
+                val celebrate = receipt.date == today && receipt.reached && celebratedDate != receipt.date.toString()
+                if (celebrate) celebratedDate = receipt.date.toString()
+                pulse = receipt.id
+                if (options.haptic) feedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                snack.currentSnackbarData?.dismiss()
+                val message = if (celebrate) "今日目标已达成 · 已记 $amount ml" else "已记录 ${drink.label} $amount ml"
+                if (snack.showSnackbar(message, "撤销", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) {
+                    viewModel.undoRecord(receipt.id)
+                    pulse = 0
+                }
+            } catch (e: SQLiteException) {
+                snack.showSnackbar("无法修改记录，请检查可用存储空间")
+            }
+        }
     }
 
     val compact = isCompactViewport()
-    val heroCircle = if (compact) 140.dp else 172.dp
-    // 记录撤销：与历史页同款「删除/撤销」Snackbar 模式（HistoryScreen.deleteRecord）
-    val snackbarHostState = remember { SnackbarHostState() }
-
-    /**
-     * 记一笔饮水，随后弹 Snackbar 提供「撤销」——快速记录卡片热区大，误触后
-     * 不应逼用户去历史页长按找回。写库与撤销经 HomeViewModel（repository 单一出口），
-     * 提示与撤销时机是呈现决策，留在界面层。
-     */
-    fun recordDrink(drink: DrinkType, amount: Int) {
-        scope.launch {
-            val id = viewModel.addRecord(drink, amount)
-            val result = snackbarHostState.showSnackbar(
-                message = "已记录 ${drink.label} $amount ml",
-                actionLabel = "撤销",
-                duration = SnackbarDuration.Short
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.undoRecord(id)
-            }
-        }
-    }
-
-    // Scaffold 负责避让状态栏/手势条并承载记录撤销的 Snackbar；
-    // 「今天」仍由 rememberToday() 驱动，与本容器无关
-    Scaffold(
-        modifier = modifier,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = MaterialTheme.colorScheme.background
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .wrapContentWidth(Alignment.CenterHorizontally)
-                .widthIn(max = 480.dp)
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-        ) {
-            // Header
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (compact) 12.dp else 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "今日饮水",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    Text(
-                        text = currentDate,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp
-                    )
+    val colors = MaterialTheme.colorScheme
+    Scaffold(modifier = modifier, containerColor = colors.background,
+        snackbarHost = { SnackbarHost(snack) }) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+            val wide = maxWidth >= 600.dp
+            val edge = if (maxWidth < 360.dp) 16.dp else 20.dp
+            Column(Modifier.widthIn(max = 1040.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(vertical = if (compact) 4.dp else 14.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = edge, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.today), style = MaterialTheme.typography.headlineMedium)
+                        Text(chineseDate(today), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                    IconButton(onClick = onHistoryClick) { Icon(Icons.Default.DateRange, "历史记录") }
+                    IconButton(onClick = onSettings ?: { showAbout = true }) { Icon(Icons.Default.Settings, "设置") }
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (streak > 0) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.LocalFireDepartment,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "连续 $streak 天",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onTertiaryContainer
-                                )
+                val header: @Composable () -> Unit = {
+                    Column(Modifier.fillMaxWidth()) {
+                        when {
+                            unavailable -> TextButton(onClick = { retry++ }) { Text("记录读取失败，点按重试") }
+                            days == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(edge))
+                            else -> {
+                                val ratio = (total.toFloat() / goal).coerceIn(0f, 1f)
+                                Column(Modifier.padding(horizontal = edge, vertical = if (compact) 6.dp else 18.dp)) {
+                                    val percent = WaterStats.percent(total, goal)
+                                    AmountHeading(total, goal, percent, compact) { showGoalDialog = true }
+                                    Text("折算补水   $percent%    " +
+                                        if (total >= goal) "今日已达标" else if (streak > 0) "连续达标 $streak 天" else "",
+                                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                                }
+                                TideProgress(ratio, bay?.selected(options.visitor), pulse,
+                                    Modifier.fillMaxWidth().height(when {
+                                        compact -> 82.dp
+                                        wide -> 168.dp
+                                        else -> 138.dp
+                                    }))
                             }
                         }
                     }
-                    FilledTonalIconButton(
-                        onClick = onHistoryClick,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.DateRange,
-                            contentDescription = "历史记录",
-                            modifier = Modifier.size(24.dp)
-                        )
+                }
+                val controls: @Composable () -> Unit = {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = edge)) {
+                        Row(Modifier.fillMaxWidth().padding(top = if (compact) 4.dp else 14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.record), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            TextButton(onClick = { showCustomDialog = true }) { Text("自定义  ›") }
+                        }
+                        DrinkDotSelector(DrinkType.entries, selectedDrink, { selectedDrink = it })
+                        Spacer(Modifier.height(10.dp))
+                        val amounts = options.amounts
+                        val scale = LocalDensity.current.fontScale
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth.value / scale < (if (amounts.any { it > 999 }) 315f else 240f)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    amounts.forEach { amount ->
+                                        Button(onClick = { recordDrink(selectedDrink, amount) },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                            Text("+$amount ml · ${selectedDrink.label}")
+                                        }
+                                    }
+                                }
+                            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                amounts.forEach { amount ->
+                                    WaterAmountCard(amount, selectedDrink.icon, colors.primary,
+                                        { recordDrink(selectedDrink, amount) }, Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        HorizontalDivider()
+                        ReminderSection()
+                        if (!unavailable && days != null && bay != null && onBay != null) {
+                            HorizontalDivider()
+                            TextButton(onClick = onBay, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.bay), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                Text("发现 ${bay.found.size} 种  ›")
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
                     }
                 }
-            }
-
-            // 主视觉：水球直接置于素底，颜色只来自水本身——去渐变卡后深浅两套主题都更干净
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (compact) 12.dp else 20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                WaterProgressCircle(
-                    progress = animatedProgress,
-                    modifier = Modifier.size(heroCircle)
-                )
-                // 中央读数胶囊：半透明底保证任意进度、任意主题下可读
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WaterDrop,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(if (compact) 18.dp else 24.dp)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$animatedTotal",
-                            fontSize = if (compact) 28.sp else 38.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        // 点击可修改每日目标
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.clickable { showGoalDialog = true }
-                        ) {
-                            Text(
-                                text = "/ $goal ml",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Spacer(modifier = Modifier.width(3.dp))
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "修改目标",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        ) {
-                            Text(
-                                text = "${(percent * 100).toInt()}%",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                if (wide) Row {
+                    Box(Modifier.weight(1f)) { header() }
+                    Box(Modifier.weight(1f)) { controls() }
+                } else {
+                    header()
+                    controls()
                 }
-                // 达标庆祝
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = celebrate,
-                    enter = scaleIn(initialScale = 0.4f) + fadeIn(),
-                    exit = scaleOut(targetScale = 1.15f) + fadeOut(),
-                    modifier = Modifier.align(Alignment.Center)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        shadowElevation = 6.dp
-                    ) {
-                        Text(
-                            text = "🎉 目标达成！",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
-                        )
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(if (compact) 10.dp else 14.dp))
-            // 状态提示
-            val statusText = when {
-                (todayTotal ?: 0) >= goal -> "🎉 目标达成！太棒了！"
-                (todayTotal ?: 0) >= goal / 2 -> "💪 已经完成一半了！"
-                (todayTotal ?: 0) > 0 -> "👍 继续加油！"
-                else -> "💧 开始喝水吧！"
-            }
-            val statusBg = if ((todayTotal ?: 0) >= goal)
-                MaterialTheme.colorScheme.tertiaryContainer
-            else
-                MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
-            val statusColor = if ((todayTotal ?: 0) >= goal)
-                MaterialTheme.colorScheme.onTertiaryContainer
-            else
-                MaterialTheme.colorScheme.onSurface
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = statusBg,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Text(
-                    text = statusText,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = statusColor,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
-                )
-            }
-
-            // 快速记录分组卡：饮料点选 + 杯型按钮一行收纳（同类项目主流布局）
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = if (compact) 12.dp else 16.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WaterDrop,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "快速记录",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
-                        )
-                        // 自定义水量入口：杯行放不下第四张卡，收进卡头
-                        FilledTonalIconButton(
-                            onClick = { showCustomDialog = true },
-                            modifier = Modifier.size(40.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "自定义水量",
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    }
-                    DrinkDotSelector(
-                        drinks = DrinkType.entries.toList(),
-                        selected = selectedDrink,
-                        onSelect = { selectedDrink = it },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        // 档位单一来源：与通知/小部件快捷按钮共用 QuickAddReceiver.QUICK_AMOUNTS，
-                        // 改档位只改一处
-                        com.example.waterreminder.notification.QuickAddReceiver.QUICK_AMOUNTS.forEach { volume ->
-                            WaterAmountCard(
-                                amount = volume,
-                                icon = selectedDrink.icon,
-                                color = selectedDrink.color,
-                                onClick = { recordDrink(selectedDrink, volume) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 提醒区域
-            ReminderSection()
-
-            // 页脚：关于 / 手动检查更新。
-            // 放在底部而不是顶栏：窄屏（360dp）下顶栏已经被「日期 + 连续达标徽章 + 历史按钮」
-            // 占满，再加一个按钮会被挤爆；追加到 Column 末尾不会改变上面快速记录按钮的位置。
-            TextButton(
-                onClick = { showAboutDialog = true },
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = if (compact) 4.dp else 8.dp),
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("关于", fontSize = 14.sp)
             }
         }
     }
+    if (showAbout) AboutDialog({ showAbout = false }, onCheckUpdate, onRerunOnboarding)
 
     // 自定义水量弹窗
     if (showCustomDialog) {
@@ -480,74 +244,94 @@ fun WaterReminderScreen(
         )
     }
 
-    // 关于 / 手动检查更新
-    if (showAboutDialog) {
-        AboutDialog(
-            onDismiss = { showAboutDialog = false },
-            onCheckUpdate = {
-                showAboutDialog = false
-                onCheckUpdate()
-            },
-            onRerunOnboarding = {
-                showAboutDialog = false
-                onRerunOnboarding()
-            }
-        )
-    }
+    if (showGoalDialog) GoalDialog(goal, { showGoalDialog = false }) { viewModel.saveGoal(it) }
+}
 
-    // 每日目标设置弹窗
-    if (showGoalDialog) {
-        var sliderValue by remember { mutableFloatStateOf(goal.toFloat()) }
-        AlertDialog(
-            onDismissRequest = { showGoalDialog = false },
-            icon = {
-                Icon(
-                    imageVector = Icons.Default.Flag,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
+@Composable
+internal fun GoalDialog(goal: Int, onDismiss: () -> Unit, save: (Int) -> Unit) {
+    var sliderValue by remember { mutableFloatStateOf(goal.toFloat()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Edit,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp)
+            )
+        },
+        title = { Text("每日目标") },
+        text = {
+            Column {
+                Text(
+                    text = "${sliderValue.toInt()} ml",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
-            },
-            title = { Text("每日目标") },
-            text = {
-                Column {
-                    Text(
-                        text = "${sliderValue.toInt()} ml",
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Slider(
-                        value = sliderValue,
-                        onValueChange = { sliderValue = GoalCalculator.snapManualGoal(it.toInt()).toFloat() },
-                        valueRange = 1000f..5000f
-                    )
-                    Text(
-                        text = "范围 1000 – 5000 ml，步长 100",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    // 目标保存与小部件推送都收口在 HomeViewModel → repository
-                    scope.launch { viewModel.setGoal(sliderValue.toInt()) }
-                    showGoalDialog = false
-                }) {
-                    Text("保存")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showGoalDialog = false }) {
-                    Text("取消")
-                }
-            },
-            shape = RoundedCornerShape(20.dp)
-        )
+                Slider(
+                    value = sliderValue,
+                    onValueChange = { sliderValue = GoalCalculator.snapManualGoal(it.toInt()).toFloat() },
+                    valueRange = 1000f..5000f
+                )
+                Text(
+                    text = "范围 1000 – 5000 ml，步长 100。历史达标也按新目标计算。",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                // 目标保存与小部件推送都收口在 HomeViewModel → repository
+                save(sliderValue.toInt())
+                onDismiss()
+            }) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        },
+        shape = RoundedCornerShape(20.dp)
+    )
+}
+
+@Composable
+private fun AmountHeading(total: Int, goal: Int, percent: Int, compact: Boolean, onGoal: () -> Unit) {
+    val options = LocalOptions.current
+    val quantity by animateIntAsState(total, if (options.motion) tween(260) else snap(), label = "补水量")
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "修改每日目标", onClick = onGoal)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "折算补水 $total 毫升，目标 $goal 毫升，进度 $percent%"
+            }
+    ) {
+        val stacked = maxWidth.value / LocalDensity.current.fontScale < 305 || total >= 10000
+        val digits: @Composable () -> Unit = {
+            Text("%,d".format(Locale.US, quantity), Modifier.clearAndSetSemantics {},
+                color = colors.onBackground, fontWeight = FontWeight.ExtraBold,
+                fontSize = if (stacked || compact) 42.sp else 52.sp,
+                lineHeight = if (stacked || compact) 50.sp else 60.sp)
+        }
+        val target: @Composable () -> Unit = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("/ %,d ml".format(Locale.US, goal), Modifier.clearAndSetSemantics {},
+                    color = colors.onSurfaceVariant, fontSize = 18.sp)
+                Icon(Icons.Default.Edit, null, Modifier.padding(start = 8.dp).size(18.dp), tint = colors.primary)
+            }
+        }
+        if (stacked) Column { digits(); target() }
+        else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            digits()
+            target()
+        }
     }
 }

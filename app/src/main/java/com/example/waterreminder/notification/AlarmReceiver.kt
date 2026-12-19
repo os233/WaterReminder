@@ -8,8 +8,11 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.example.waterreminder.MainActivity
 import com.example.waterreminder.R
+import com.example.waterreminder.data.UserPrefs
 
 /** logcat 统一 tag：用户报障时 `adb logcat -s WaterReminder` 即可取到本应用全部诊断日志 */
 private const val TAG = "WaterReminder"
@@ -18,7 +21,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
     companion object {
         // 固定 ID：新提醒覆盖上一条，避免通知栏越积越多。
-        // internal：QuickAddReceiver 的快捷记录反馈复用同一 ID 覆盖本通知
+        // internal：点击本通知后由 QuickAddReceiver 取消
         internal const val REMINDER_NOTIFICATION_ID = 1001
 
         /**
@@ -26,7 +29,7 @@ class AlarmReceiver : BroadcastReceiver() {
          * **不会改动已有渠道的震动 / 重要级别**（2026-09-18 真机实测 `mVibrationEnabled=false`）。
          * 所以要让震动生效只能换 ID 重建，否则已经装过的用户永远拿不到震动。
          */
-        private const val CHANNEL_ID = "water_reminder_channel_v2"
+        internal const val CHANNEL_ID = "water_reminder_channel_v2"
         private const val LEGACY_CHANNEL_ID = "water_reminder_channel"
 
         /** 已移除的常驻前台服务用过的渠道；留着会在通知设置里留一个永远不会响的死渠道 */
@@ -38,15 +41,21 @@ class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val helper = AlarmManagerHelper(context)
-        val intervalHours = intent.getIntExtra("interval_hours", 1)
+        val intervalHours = intent.getIntExtra("interval_hours", 0)
         Log.i(TAG, "alarm fired (interval=${intervalHours}h)")
         // 无论是否免打扰都先排下一次，保证提醒链不断
-        helper.setRepeatingAlarm(intervalHours)
+        if (!helper.consumeAlarm(intervalHours, intent.getLongExtra(AlarmManagerHelper.KEY_NEXT_TRIGGER, 0))) return
         // 夜间免打扰时段内静默跳过本次通知
         if (helper.isQuietHoursNow()) {
             Log.i(TAG, "quiet hours, notification skipped")
         } else {
-            showNotification(context)
+            val block = notificationBlock(context, CHANNEL_ID)
+            if (block != null) Log.w(TAG, "notification blocked: $block")
+            else try {
+                showNotification(context)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "notification permission lost")
+            }
         }
     }
 
@@ -88,10 +97,14 @@ class AlarmReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val options = UserPrefs.options(context)
+        val prefs = context.getSharedPreferences(AlarmManagerHelper.PREFS_NAME, Context.MODE_PRIVATE)
+        val token = java.util.UUID.randomUUID().toString()
+        val index = prefs.getInt("message_index", 0)
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_water_drop)
-            .setContentTitle("该喝水啦！💧")
-            .setContentText("保持水分充足，让身体更健康~")
+            .setContentTitle(if (options.gentle) "休息一下" else "喝水提醒")
+            .setContentText(reminderMessage(options.gentle, index))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
@@ -100,12 +113,13 @@ class AlarmReceiver : BroadcastReceiver() {
             // 显式组件广播，exported=false 即可送达；三个动作各用独立 requestCode——
             // PendingIntent.filterEquals 不比较 extras，同码会互相覆盖
             .apply {
-                QuickAddReceiver.QUICK_AMOUNTS.forEachIndexed { index, volume ->
+                options.amounts.forEachIndexed { index, volume ->
                     val quickAddIntent = PendingIntent.getBroadcast(
                         context,
                         2001 + index,
                         Intent(context, QuickAddReceiver::class.java)
                             .setAction(QuickAddReceiver.ACTION_QUICK_ADD)
+                            .setData("waterreminder://reminder/$token/$index".toUri())
                             .putExtra(QuickAddReceiver.EXTRA_AMOUNT, volume),
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
@@ -115,6 +129,20 @@ class AlarmReceiver : BroadcastReceiver() {
             // 不调 setVibrate()：Android 8+ 的震动由渠道决定，在这里设了会被静默忽略（见上面渠道配置）
             .build()
 
+        prefs.edit { putString("active_reminder", token).putInt("message_index", (index + 1) % 3) }
         notificationManager.notify(REMINDER_NOTIFICATION_ID, notification)
+    }
+}
+
+internal fun notificationBlock(context: Context, channel: String): String? {
+    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return when {
+        android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED -> "缺少通知权限"
+        !manager.areNotificationsEnabled() -> "应用通知已关闭"
+        manager.getNotificationChannel(channel)?.importance == NotificationManager.IMPORTANCE_NONE ->
+            "通知渠道已关闭"
+        else -> null
     }
 }

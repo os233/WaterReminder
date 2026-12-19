@@ -23,7 +23,7 @@ name: Release
 # 用法（先在 Settings → Secrets 配好签名信息）：
 #   打 tag 即发版：git push origin v<版本号>（tag 指向 versionName 一致的提交）
 #   预发布同理：  git push origin v<版本号>-<后缀>（如 v0.0.1-beta.1）
-#   手动触发保留：Actions → Release → Run workflow 填 tag，用于失败重跑（会覆盖已有 asset）
+#   手动触发保留：Actions → Release → Run workflow 填 tag，用于失败重跑（复用摘要一致的已有 asset）
 #
 # 触发范围：正式 tag（如 `v0.0.2`）与预发布 tag（如 `v0.0.1-beta.1`）都会发版。
 # 两者的差别有三处（与 AGENTS.md「版本与发版」一节逐条对应）：
@@ -37,7 +37,7 @@ name: Release
 #   预发布 tag → 建 prerelease  → **不动 Manifest** → 只有主动下载的人拿得到
 #
 # ⚠️ 预发布绝不能写回 Manifest：Manifest 是所有客户端（含已发布的正式版）唯一的更新源，
-#    写进去等于把 beta 推给全部用户。官网首页 / 下载页读 /releases/latest，该端点天然排除
+#    写进去等于把 beta 推给全部用户。官网首页 / 下载页按清单查询同名正式 Release，排除
 #    prerelease，所以 beta 不会出现在下载页；更新日志页读 /releases 列表，会带「预发布」标签。
 #
 # ⚠️ glob 语义：`[0-9]*` 是「一个数字 + 任意串」—— `*` 是通配符，不是量词。所以第一条其实
@@ -151,7 +151,7 @@ jobs:
             echo "changelog 与 origin/master 一致。"
             exit 0
           fi
-          echo "::warning::master 上的 changelog 与 tag $TAG 指向提交里的不同 —— Release 正文取自 tag 里那份（tag 是发布快照），本次重跑不会采用 master 上的新文字。要让它生效请移动 tag：git tag -f -a $TAG -m \"release: $TAG\" <新提交> && git push --force origin $TAG，然后重跑本 workflow。详见 README「补改已发布版本的更新说明」。"
+          echo "::warning::master 上的 changelog 与 tag $TAG 指向提交里的不同 —— Release 正文取自 tag 里那份（tag 是发布快照），本次重跑不会采用 master 上的新文字。要让它生效请移动 tag：git tag -f -a $TAG -m \"release: $TAG\" <新提交> && git push --force origin $TAG，然后重跑本 workflow。详见 docs/RELEASE.md「补改已发布版本的更新说明」。"
           exit 0
 
       # README 已说明：Gradle 8.11.1 只支持到 Java 23，固定用 17
@@ -168,6 +168,9 @@ jobs:
 
       - name: 缓存 Gradle
         uses: gradle/actions/setup-gradle@v6
+
+      - name: 单元测试与 Lint 门禁
+        run: ./gradlew testDebugUnitTest lintDebug --no-daemon
 
       - name: 还原签名配置
         env:
@@ -192,8 +195,11 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: 校验签名
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          APK="app/build/outputs/apk/release/WaterReminder_${TAG}_release.apk"
+          test -f "$APK"
           echo "产物：$APK"
           "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs "$APK"
 
@@ -203,14 +209,18 @@ jobs:
       # 应用内更新会拿这个摘要校验下载到的安装包，先记下本地产物自己的值
       - name: 计算 APK 的 SHA-256
         id: apk
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          APK="app/build/outputs/apk/release/WaterReminder_${TAG}_release.apk"
+          test -f "$APK"
           SUM=$(sha256sum "$APK" | cut -d' ' -f1)
           echo "本地构建产物 SHA-256：$SUM"
           echo "sum=$SUM" >> "$GITHUB_OUTPUT"
 
       - name: 创建 Release 并上传 APK
         env:
+          LOCAL_SUM: ${{ steps.apk.outputs.sum }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag || github.ref_name }}
           PRERELEASE: ${{ steps.channel.outputs.prerelease }}
@@ -243,6 +253,19 @@ jobs:
           # 1) 按 tag 查是否已有 Release，拿到它的 id（没有就是 404）
           CODE=$(curl -sSL -o "$RUNNER_TEMP/rel.json" -w '%{http_code}' "${auth[@]}" "$API/releases/tags/$TAG")
           echo "查询 Release：HTTP $CODE"
+          if [ "$CODE" != "200" ] && [ "$CODE" != "404" ]; then
+            echo "::error::无法确认 Release 是否存在，停止发布"
+            exit 1
+          fi
+          APK_NAME="WaterReminder_${TAG}_release.apk"
+          EXISTING=""
+          if [ "$CODE" = "200" ]; then
+            EXISTING=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next((a.get("digest") or "pending" for a in d["assets"] if a["name"]==sys.argv[2]), ""))' "$RUNNER_TEMP/rel.json" "$APK_NAME")
+            if [ -n "$EXISTING" ] && [ "$EXISTING" != "sha256:$LOCAL_SUM" ]; then
+              echo "::error::同名 APK 摘要不同或尚不可验证，保留现有资产"
+              exit 1
+            fi
+          fi
 
           # 2) 组装 body（tag_name 显式指定 + 说明正文），有则 PATCH 改说明，无则 POST 建
           python3 - "$TAG" "$NOTES_FILE" "$PRERELEASE" > "$RUNNER_TEMP/body.json" <<'PY'
@@ -278,22 +301,18 @@ jobs:
           fi
           echo "::notice::release: tag=$TAG id=$REL_ID createOrUpdateHttp=$CODE"
 
-          # 3) 上传 APK asset（先删同名旧 asset，再 POST 上传）
-          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
-          APK_NAME=$(basename "$APK")
-          echo "上传 asset：$APK_NAME"
-          OLD_ID=$(curl -sSL "${auth[@]}" "$API/releases/$REL_ID/assets?per_page=100" \
-            | python3 -c 'import json,sys; a=[x for x in json.load(sys.stdin) if x["name"]==sys.argv[1]]; print(a[0]["id"] if a else "")' "$APK_NAME")
-          if [ -n "$OLD_ID" ]; then
-            echo "删除同名旧 asset id=$OLD_ID"
-            curl -sSL -o /dev/null -w 'delete HTTP=%{http_code}\n' -X DELETE "${auth[@]}" "$API/releases/assets/$OLD_ID"
+          # 3) 只上传不存在的资产。重跑不会删除已有的正式下载。
+          APK="app/build/outputs/apk/release/$APK_NAME"
+          if [ -z "$EXISTING" ]; then
+            UP_CODE=$(curl -sSL -o "$RUNNER_TEMP/asset.json" -w '%{http_code}' -X POST "${auth[@]}" \
+              -H "Content-Type: application/vnd.android.package-archive" \
+              --data-binary @"$APK" \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=$APK_NAME")
+            echo "上传 asset：HTTP $UP_CODE"
+            [ "$UP_CODE" = "201" ] || { echo "::error::上传 asset 失败（HTTP $UP_CODE）：$(head -c 300 "$RUNNER_TEMP/asset.json")"; exit 1; }
+          else
+            echo "复用已核对的 $APK_NAME"
           fi
-          UP_CODE=$(curl -sSL -o "$RUNNER_TEMP/asset.json" -w '%{http_code}' -X POST "${auth[@]}" \
-            -H "Content-Type: application/vnd.android.package-archive" \
-            --data-binary @"$APK" \
-            "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets?name=$APK_NAME")
-          echo "上传 asset：HTTP $UP_CODE"
-          [ "$UP_CODE" = "201" ] || { echo "::error::上传 asset 失败（HTTP $UP_CODE）：$(head -c 300 "$RUNNER_TEMP/asset.json")"; exit 1; }
 
           # 4) 回读确认：tag 必须能查到 Release，且 asset 在里面
           CODE=$(curl -sSL -o "$RUNNER_TEMP/rel.json" -w '%{http_code}' "${auth[@]}" "$API/releases/tags/$TAG")
@@ -329,11 +348,10 @@ jobs:
               exit 1
             fi
             if [ "$CODE" != "200" ]; then
-              echo "第 $i 次查询异常（HTTP $CODE），10 秒后重试…"
-              sleep 10
-              continue
+              echo "::error::摘要查询失败（HTTP $CODE）"
+              exit 1
             fi
-            REMOTE_SUM=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); apk=[a for a in (d.get("assets") or []) if a["name"].lower().endswith(".apk")]; print((apk[0].get("digest") or "").removeprefix("sha256:") if apk else "")' "$RUNNER_TEMP/rel.json")
+            REMOTE_SUM=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(next(((a.get("digest") or "").removeprefix("sha256:") for a in d["assets"] if a["name"]==sys.argv[2] and a["state"]=="uploaded"), ""))' "$RUNNER_TEMP/rel.json" "WaterReminder_${TAG}_release.apk")
             if [ -n "$REMOTE_SUM" ]; then break; fi
             echo "第 $i 次查询还没有 digest（Release 在、asset=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print([a["name"] for a in (d.get("assets") or [])])' "$RUNNER_TEMP/rel.json")），10 秒后重试…"
             sleep 10

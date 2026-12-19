@@ -1,18 +1,13 @@
 package com.example.waterreminder.data.remote
 
-import android.app.DownloadManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
-import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -53,10 +48,13 @@ sealed interface UpdateCheckResult {
  * 解析对每个字段都显式校验，缺失或非法一律返回 [UpdateCheckResult.Failed] —— 不用 Gson
  * 直接反序列化，因为那样缺字段会被静默填成 0/null，表现为「永远没有更新」。
  */
-class UpdateChecker(private val context: Context) {
-    private val client = OkHttpClient()
+class UpdateChecker(context: Context) {
+    private val context = context.applicationContext
+
+    @Volatile private var verifiedUpdate: UpdateInfo? = null
 
     companion object {
+        private val client by lazy { OkHttpClient() }
         private const val VERSION_JSON_URL =
             "https://os233.github.io/WaterReminder/version.json"
 
@@ -83,6 +81,7 @@ class UpdateChecker(private val context: Context) {
                 return@withContext UpdateCheckResult.UpToDate
             }
 
+            verifiedUpdate = null
             val request = Request.Builder()
                 .url(VERSION_JSON_URL)
                 .header("User-Agent", "WaterReminder")
@@ -100,10 +99,13 @@ class UpdateChecker(private val context: Context) {
             // 只在真的得到检查结果（非 Failed）才记时间；2xx 但 JSON 坏掉也算失败，
             // 不能把它记成「已检查」，否则坏清单会压住后续重试 12 小时
             val result = parseVersionJson(body, currentVersionCode())
+            verifiedUpdate = (result as? UpdateCheckResult.Available)?.info
             if (result != UpdateCheckResult.Failed) {
-                prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+                prefs.edit { putLong(KEY_LAST_CHECK, System.currentTimeMillis()) }
             }
             result
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "update check failed", e)
             UpdateCheckResult.Failed
@@ -121,133 +123,44 @@ class UpdateChecker(private val context: Context) {
         }
     }
 
-    fun checkInstallPermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.packageManager.canRequestPackageInstalls()
-        } else true
-    }
+    fun checkInstallPermission(): Boolean = context.packageManager.canRequestPackageInstalls()
 
     fun requestInstallPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                data = Uri.parse("package:${context.packageName}")
-                // 与 AlarmManagerHelper.openAlarmSettings 同款：本类也可能被非 Activity
-                // context 构造（receiver / 将来收进 ViewModel），非 Activity context 启动
-                // Activity 缺 NEW_TASK 会抛 AndroidRuntimeException
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            // 部分 ROM 会拦这个 intent，不让点击回调跟着崩
-            runCatching { context.startActivity(intent) }
+        val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+            data = "package:${context.packageName}".toUri()
+            // 与 AlarmManagerHelper.openAlarmSettings 同款：本类也可能被非 Activity
+            // context 构造（receiver / 将来收进 ViewModel），非 Activity context 启动
+            // Activity 缺 NEW_TASK 会抛 AndroidRuntimeException
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        // 部分 ROM 会拦这个 intent，不让点击回调跟着崩
+        try {
+            context.startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(context, "请在系统设置中允许安装应用", Toast.LENGTH_LONG).show()
+        } catch (e: SecurityException) {
+            Toast.makeText(context, "系统阻止打开安装设置", Toast.LENGTH_LONG).show()
         }
     }
 
-    /**
-     * 下载并安装更新。[expectedSha256] 非空时，下载完成后先校验文件摘要，
-     * 不一致就删除安装包并提示重试，不会把它交给安装器。
-     */
+    /** 保留旧调用入口。只有当前已通过清单校验的包才能进入系统下载队列。 */
     fun downloadAndInstall(apkUrl: String, expectedSha256: String? = null) {
-        val fileName = "waterreminder_update.apk"
-        // 落在应用自己的外部私有目录，不能落公共 Downloads 目录：本应用没有（也不该申请）
-        // 任何存储权限，appops 里 READ/WRITE_EXTERNAL_STORAGE 都是 ignore，FUSE 会拒绝遍历
-        // /sdcard/Download —— 于是 File.exists() 恒为 false，下载成功了也会静默 return。
-        // （2026-09-18 真机实测：`run-as` 下 `test -e /sdcard/Download/xxx` 返回 NOEXIST。）
-        val downloadDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: return
-        File(downloadDir, fileName).delete()
-
-        val request = DownloadManager.Request(Uri.parse(apkUrl)).apply {
-            setTitle("喝水提醒更新")
-            setDescription("正在下载新版本...")
-            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
-            setMimeType("application/vnd.android.package-archive")
-        }
-
-        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val downloadId = dm.enqueue(request)
-
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                val id = intent?.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) ?: return
-                if (id != downloadId) return
-
-                try {
-                    context.unregisterReceiver(this)
-                } catch (_: IllegalArgumentException) {
-                    // 广播分发期间 receiver 一定处于已注册状态，与系统注销的竞态会偶发抛 IAE；
-                    // 这里 unregister 的目标（不再收后续广播）已达成，可安全忽略
-                }
-
-                // 通过 DownloadManager 查询真实的下载结果，而不是只看文件是否存在
-                val query = DownloadManager.Query().setFilterById(downloadId)
-                dm.query(query)?.use { cursor ->
-                    if (!cursor.moveToFirst()) return
-                    val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                    val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
-                    if (status != DownloadManager.STATUS_SUCCESSFUL) {
-                        // COLUMN_REASON 才能区分「没网」「磁盘满」「HTTP 404」，Toast 里表达不了
-                        val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
-                        val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else -1
-                        Log.w(TAG, "download $downloadId failed: status=$status reason=$reason")
-                        Toast.makeText(context, "下载失败，请稍后重试", Toast.LENGTH_LONG).show()
-                        return
-                    }
-                }
-
-                val file = File(downloadDir, fileName)
-                if (!file.exists()) {
-                    Log.w(TAG, "download $downloadId reported success but the file is missing")
-                    return
-                }
-
-                if (expectedSha256 != null) {
-                    val actual = sha256Of(file)
-                    when {
-                        // 读失败（null）与摘要不匹配都必须删包，但日志要能区分：
-                        // 前者是本机 I/O 问题，后者意味着清单与 asset 不对应，是发布事故
-                        actual == null ->
-                            Log.e(TAG, "sha256: failed to read $fileName, deleting the download")
-                        !actual.equals(expectedSha256, ignoreCase = true) ->
-                            Log.e(TAG, "sha256 mismatch: expected=$expectedSha256 actual=$actual")
-                    }
-                    if (actual == null || !actual.equals(expectedSha256, ignoreCase = true)) {
-                        file.delete()
-                        Toast.makeText(context, "安装包校验失败，已删除，请重试", Toast.LENGTH_LONG).show()
-                        return
-                    }
-                }
-
-                val uri = FileProvider.getUriForFile(
-                    context,
-                    "${context.packageName}.fileprovider",
-                    file
-                )
-
-                val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(uri, "application/vnd.android.package-archive")
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                context.startActivity(installIntent)
-            }
-        }
-
-        // 必须用 RECEIVER_EXPORTED：ACTION_DOWNLOAD_COMPLETE 由
-        // com.android.providers.downloads（appId 10060）发出 —— 既不是 root / system
-        // （AMS 的 canAccessUnexportedComponents 只放行 uid 0 与 1000），也不是本应用。
-        // 用 RECEIVER_NOT_EXPORTED 注册时 AMS 会直接判 "Exported Denial" 丢掉这个广播，
-        // 表现就是「下载完装不上」且没有任何报错（2026-09-18 真机实测：下载失败时
-        // 进程还活着却收不到广播，通知栏里 DM 自己发的「下载失败」是唯一线索）。
-        // 放开导出没有实际风险：下面先按 downloadId 过滤，再向 DownloadManager 复核状态，
-        // 最后还要比对 Manifest 里的 SHA-256 —— 伪造的广播最多让我们重查一次。
-        ContextCompat.registerReceiver(
-            context,
-            receiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED
-        )
+        val info = verifiedUpdate
+        if (info == null || info.apkUrl != apkUrl || info.sha256 != expectedSha256) return
+        UpdateDownloadCoordinator.start(context, info)
     }
 }
+
+internal const val RELEASES_PAGE = "https://github.com/os233/WaterReminder/releases"
+
+internal fun officialApkUrl(version: String): String =
+    "$RELEASES_PAGE/download/v$version/WaterReminder_v${version}_release.apk"
+
+internal fun isOfficialApk(version: String, url: String): Boolean =
+    version.matches(Regex("[0-9]+([.][0-9]+){2}")) && url == officialApkUrl(version)
+
+internal fun validDigest(value: String?) =
+    value != null && value.length == SHA256_HEX_LENGTH && value.all { it.isHexDigit() }
 
 /** SHA-256 十六进制摘要的长度 */
 private const val SHA256_HEX_LENGTH = 64
@@ -267,7 +180,9 @@ internal fun parseVersionJson(json: String, currentVersionCode: Long): UpdateChe
 
     val apkUrl = root.stringOrNull("apkUrl") ?: return UpdateCheckResult.Failed
     // 更新包只允许走 HTTPS，拒绝任何明文下载
-    if (!apkUrl.startsWith("https://")) return UpdateCheckResult.Failed
+    if (!isOfficialApk(versionName, apkUrl)) return UpdateCheckResult.Failed
+    val sha256 = root.stringOrNull("sha256")?.takeIf(::validDigest)
+        ?: return UpdateCheckResult.Failed
 
     if (versionCode <= currentVersionCode) return UpdateCheckResult.UpToDate
 
@@ -277,9 +192,7 @@ internal fun parseVersionJson(json: String, currentVersionCode: Long): UpdateChe
             versionName = versionName,
             apkUrl = apkUrl,
             changelog = root.stringOrNull("changelog").orEmpty(),
-            // 格式不对就当没有摘要，下载后不校验 —— 但绝不会拿一个错的值去校验
-            sha256 = root.stringOrNull("sha256")
-                ?.takeIf { it.length == SHA256_HEX_LENGTH && it.all(Char::isHexDigit) },
+            sha256 = sha256,
             forceUpdate = root.booleanOrNull("forceUpdate") ?: false
         )
     )
@@ -307,7 +220,7 @@ internal fun sha256Of(file: File): String? = try {
 /** 取 JSON 字段的字符串值；字段缺失或是 null 时返回 null（而不是抛异常）。 */
 private fun JsonObject.stringOrNull(key: String): String? {
     val element = get(key) ?: return null
-    return if (element.isJsonPrimitive) element.asString else null
+    return if (element.isJsonPrimitive && element.asJsonPrimitive.isString) element.asString else null
 }
 
 /** 取 JSON 字段的整数值；字段缺失、是 null 或不是数字时返回 null（而不是当成 0）。 */
@@ -315,7 +228,7 @@ private fun JsonObject.intOrNull(key: String): Int? {
     val element = get(key) ?: return null
     if (!element.isJsonPrimitive) return null
     val primitive = element.asJsonPrimitive
-    return if (primitive.isNumber) primitive.asInt else null
+    return if (primitive.isNumber) primitive.asString.toIntOrNull() else null
 }
 
 /** 取 JSON 字段的布尔值；字段缺失、是 null 或不是布尔时返回 null。 */

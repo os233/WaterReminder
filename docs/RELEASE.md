@@ -91,9 +91,7 @@ git push --force origin v<版本号>
 # 3. 重跑 workflow：Actions → Release → Run workflow，填 v<版本号>
 ```
 
-⚠️ 用 `-f` 重打而**不删 tag**：删掉会让 `releases/tags/v<版本号>` 出现 404 窗口，
-而官网首页、下载页与 App 内更新都查这个端点。重跑走的是 PATCH 分支 —— Release 的
-`id` 与 `published_at` 都不变，只是替换正文，**不是新建一个 Release**。
+移动 tag 需要单独授权，删除 tag 会造成官网按 tag 查询时短暂返回 404。重跑时只有同名 APK 摘要与本次构建一致才会复用并更新说明。摘要不同或无法验证时任务中止，保留已发布文件。不要删除资产来绕过保护。若代码或构建产物变化，应发布更高版本。
 
 ⚠️ 正式版的 Release 正文**不读 tag 注释**（读 Manifest 的 `changelog`），所以重打 tag 时
 `-m` 写什么都不影响正文；但必须保留 `-a`，否则 tag 变成 lightweight，预发布通道的
@@ -169,7 +167,7 @@ CI 会构建签名 APK、建一个标着 **Pre-release** 的 Release 并上传 a
 | `versionCode` | CI | 机器比较依据，必须与 `build.gradle.kts` 一致 |
 | `versionName` | CI | 给人看的版本号 |
 | `apkUrl` | CI | 指向 Release asset，必须是 https |
-| `sha256` | CI | 该 asset 的摘要（64 位小写十六进制）；为空时 App 跳过下载后校验 |
+| `sha256` | CI | 该 asset 的摘要，必填 64 位小写十六进制。缺失时新版客户端拒绝应用内下载 |
 | `changelog` | **人工** | App 更新弹窗读它；官网仅在 API 失败或列表为空时用它当兜底记录 |
 | `forceUpdate` | 人工 | 为 `true` 时弹窗没有「稍后」按钮 |
 
@@ -187,13 +185,9 @@ python scripts/sync_version.py --expect-tag v<版本号>    # 断言 tag 与 ver
 - `docs/version.json` 的 `versionCode` 必须是正整数，且**不能比源码还新**
   （多半是升了它却忘了升 `app/build.gradle.kts`）
 - `versionName` 必须是 `x.y.z` 形态
-- `apkUrl` 必须是 https，且文件名必须与 `versionName` 匹配
-  （`WaterReminder_v<versionName>_release.apk`）；指向 Pages 时还要求 `app/release/` 下真有这个文件
-- `sha256` 非空时必须是 64 位小写十六进制（App 只认这个格式，写错会被当成「没有摘要」）
-- `sha256` 缺失不算失败：本地发版时它是空的，CI 在 Release 建好后写回真实值
-- `app/release/output-metadata.json` 存在时，它的版本号必须与 Manifest 一致
-- `apkUrl` 指向 Releases 时脚本只给提示，**无法校验 asset 是否已上传** —— 不过发版流程里
-  这一步由 CI 保证（先上传 asset，再改 Manifest），不需要人工确认
+- `apkUrl` 必须完全匹配 `https://github.com/os233/WaterReminder/releases/download/v<versionName>/WaterReminder_v<versionName>_release.apk`。
+- `sha256` 必须是 64 位小写十六进制，客户端同时兼容大写。无参数调用脚本只校验，带 `--sha256` 写回仅用于已核验资产的正式发布。
+- 如有 `app/release/output-metadata.json`，其版本须与清单一致。本地校验不访问远程，CI 上传后须回读同名资产的摘要。
 
 **它不要求 Manifest 的版本等于源码版本** —— 允许落后（开发中先升源码版本号是正常的），
 只拦「超前」这一种：Manifest 比源码新，客户端就会去下载一个还没构建出来的版本。
@@ -205,20 +199,12 @@ App 读 `https://os233.github.io/WaterReminder/version.json` —— Pages 上的
 - **版本比较用 `versionCode`**，与装机版本的 `PackageInfo.longVersionCode` 直接比大小
   （API 28 以下回退到 `versionCode`）。符合 Android 的版本模型，也不依赖 `versionName`
   的数字段恰好有序
-- 下载完成后算安装包的 SHA-256 与 `sha256` 字段比对，不一致就删掉重来，不交给安装器
-- 安装包由系统的 `DownloadManager` 下到**应用自己的外部私有目录**
-  （`getExternalFilesDir(DIRECTORY_DOWNLOADS)`）。**不能落公共「下载」目录**：本应用没有
-  声明任何存储权限，分区存储（FUSE）下 `File.exists()` 对公共目录恒为 `false`，
-  下载成功了也会被当成「文件不存在」静默放弃。落点必须与 `res/xml/file_paths.xml` 的
-  `<external-files-path>` 一致，否则 `FileProvider.getUriForFile` 会抛异常
-- 下载完成的广播（`ACTION_DOWNLOAD_COMPLETE`）由系统的下载提供方发出，接收器必须用
-  `RECEIVER_EXPORTED` 注册才收得到 —— 它既不是本应用也不是系统 uid，用
-  `RECEIVER_NOT_EXPORTED` 会被系统直接丢弃，表现是「下载完装不上」且毫无报错。
-  放开导出没有实际风险：先按 `downloadId` 过滤，再向 `DownloadManager` 复核状态，
-  最后还要比对 SHA-256
-- 自动检查最多每 12 小时一次；手动检查忽略节流，并明确区分「已是最新」和「没查到」
-- 任何失败（断网、HTTP 错误、字段缺失或非法）都只当作「没有更新」，不影响使用
-- `forceUpdate` 为 `true` 时弹窗没有「稍后」按钮
+- 地址或摘要非法时检查失败，即使要求强制更新也拒绝下载。手动检查可转到固定的官方正式发布页。
+- 系统 DownloadManager 下载到应用外部私有 Download 目录，路径与 `res/xml/file_paths.xml` 保持一致。会话落盘并排除在系统备份之外。
+- `RECEIVER_EXPORTED` 接收下载完成广播，按 ID 过滤后查询系统任务，复核来源和目标。回到前台也会核对状态。广播不得启动安装器。
+- 用户点击「校验并安装」后在 IO 线程验证 SHA-256、包名及版本。不一致则删包，校验通过且页面位于前台时才经 FileProvider 交给系统。系统负责签名和最终授权。
+- 有效检查后 12 小时内跳过自动请求。手动检查忽略节流。断网、HTTP 错误和无效清单不写成功时间。
+- `forceUpdate` 为真时更新提示不提供「稍后」。安装仍须用户确认。
 
 **为什么不读 GitHub Releases API**：未认证的 API 只有 60 次/小时，而且配额**按出口 IP
 共享** —— 公司、校园网、运营商 NAT 这类共用出口很容易被别人的请求用光，拿到 403 之后
@@ -245,12 +231,12 @@ Release 一发布，页面内容就跟着变。功能介绍、使用文档与界
 对应「发布流程」的第 3 步。
 
 未认证的 API 只有 60 次/小时，且配额**按出口 IP 共享**（公司、校园网、运营商 NAT 下很容易被
-别人的请求用光）。但这**不是**把 `version.json` 当权威来显示的理由：那个文件是手工维护的，
+别人的请求用光）。但这**不是**把 `version.json` 当权威来显示的理由：发布清单记录的是发布时的信息，
 Release 被删了它不会跟着变。所以首页与下载页的判断顺序是「先证实、再显示」：
 
 1. 读 `version.json` 拿到期望的 `versionName`；
-2. 拿它去 `GET /releases/tags/v<versionName>`，且该 Release 必须挂着 `.apk` asset；
-3. 成立才显示版本号、直链与 SHA-256（摘要优先用 Release asset 的 `digest`，GitHub 官方算的）；
+2. 拿它去 `GET /releases/tags/v<versionName>`，核对正式非草稿 Release、预期 APK 名、上传状态和官方地址；
+3. 成立才显示版本号、直链与 SHA-256（仅展示 GitHub 计算的 `digest`，与清单冲突时停用直链）；
    不成立就显示「vX.Y.Z 尚无可下载的安装包」并把按钮指向 Releases 页面。
 
 这样 API 挂掉时页面**不会**回退去显示一个未经证实的清单版本号 —— 那正是「Release 已删、
@@ -270,8 +256,8 @@ Pages 不只是展示 —— **App 的更新检查也读它**（`/version.json`�
 
 | 工作流 | 触发 | 做什么 |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | push 到 master / 任何 PR / 手动 | Manifest 校验 + `assembleDebug` + 单元测试 `testDebugUnitTest`（lint 目前只报告不拦截）。不需要任何密钥，fork 的 PR 也能安全跑 |
-| `.github/workflows/release.yml` | push 形如 `v1.4.0` 的正式 tag 或 `v1.4.0-beta.1` 的预发布 tag；手动触发保留，用于失败重跑（会覆盖已有 asset） | 校验 tag 与 versionName 一致 → 判定发布通道 → 构建签名 APK → 校验签名 → 创建 Release 并上传 asset（预发布标记为 prerelease）→ 核对 asset 的 SHA-256 与本地产物一致 → 正式版把机器字段写回 `docs/version.json` 并推 master（预发布跳过这一步） |
+| `.github/workflows/ci.yml` | push 到 master / 任何 PR / 手动 | Manifest 校验 + `assembleDebug` + 单元测试 `testDebugUnitTest` + `lintDebug` 错误阻断。不需要任何密钥，fork 的 PR 也能安全跑 |
+| `.github/workflows/release.yml` | push 形如 `v1.4.0` 的正式 tag 或 `v1.4.0-beta.1` 的预发布 tag；手动触发保留，用于失败重跑（同摘要复用，冲突中止） | 校验 tag 与 versionName 一致 → 判定发布通道 → 单测与 lint → 构建签名 APK → 校验签名 → 创建 Release 并上传 asset（预发布标记为 prerelease）→ 核对 asset 的 SHA-256 与本地产物一致 → 正式版把机器字段写回 `docs/version.json` 并推 master（预发布跳过这一步） |
 
 tag 过滤器是两条 glob：`v[0-9]*.[0-9]*.[0-9]*`（正式）与 `v[0-9]*.[0-9]*.[0-9]*-*`（预发布）。
 两条都显式列出 —— 图省事写成 `v*` 的话，`vfoo` 这类无关 tag 也会拉起一次 workflow，

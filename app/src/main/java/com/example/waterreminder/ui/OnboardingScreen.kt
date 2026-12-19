@@ -1,9 +1,6 @@
 package com.example.waterreminder.ui
 
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
-import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,7 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -23,7 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.waterreminder.R
 import com.example.waterreminder.data.ActivityLevel
 import com.example.waterreminder.data.Gender
 import com.example.waterreminder.data.GoalCalculator
@@ -33,9 +32,7 @@ import com.example.waterreminder.data.UserPrefs
  * 首启引导：① 欢迎 ② 资料与目标（推荐值实时计算、可手改）③ 提醒。
  *
  * 仅在「无记录且未完成引导」时进入（见 AppNavigation 门控），老用户升级不受影响。
- * 权限不在这里重复弹系统框——启动时已请求（MainActivity.onCreate），本页只读
- * 状态并给系统设置跳转；从设置返回时经 ON_RESUME 重读，避免状态停留在旧值
- * （与 ReminderSection 同款生命周期处理）。
+ * 提醒权限仅在用户选择开启时请求。
  */
 @Composable
 fun OnboardingScreen(onComplete: () -> Unit) {
@@ -44,24 +41,25 @@ fun OnboardingScreen(onComplete: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
 
     // 资料项：重新运行引导时预填已存档的个人资料
-    var gender by remember { mutableStateOf(UserPrefs.getUserGender(context)) }
-    var weightText by remember { mutableStateOf(UserPrefs.getUserWeightKg(context)?.toString() ?: "") }
-    var activity by remember { mutableStateOf(UserPrefs.getUserActivityLevel(context) ?: ActivityLevel.MODERATE) }
-    var goal by remember { mutableStateOf(UserPrefs.getDailyGoal(context)) }
-    var showClampNote by remember { mutableStateOf(false) }
-    var intervalHours by rememberSaveable { mutableIntStateOf(1) }
+    var gender by rememberSaveable { mutableStateOf(UserPrefs.getUserGender(context)) }
+    var weightText by rememberSaveable { mutableStateOf(UserPrefs.getUserWeightKg(context)?.toString() ?: "") }
+    var activity by rememberSaveable { mutableStateOf(UserPrefs.getUserActivityLevel(context) ?: ActivityLevel.MODERATE) }
+    var goal by rememberSaveable { mutableStateOf(UserPrefs.getDailyGoal(context)) }
+    var showClampNote by rememberSaveable { mutableStateOf(false) }
+    var intervalHours by rememberSaveable { mutableIntStateOf(viewModel.savedInterval()) }
     var notificationAllowed by remember { mutableStateOf(true) }
     var exactAlarmAllowed by remember { mutableStateOf(true) }
 
     val weightKg = weightText.toIntOrNull()?.takeIf { it in 20..200 }
 
-    // 资料变化 → 实时重算推荐值（live preview：改体重立刻看到目标跟着动）
-    LaunchedEffect(gender, weightKg, activity) {
-        val selectedGender = gender ?: return@LaunchedEffect
-        val raw = GoalCalculator.calculateRawGoal(selectedGender, weightKg, activity)
-        val recommended = GoalCalculator.calculateRecommendedGoal(selectedGender, weightKg, activity)
-        goal = recommended
-        showClampNote = raw != recommended
+    val requestNotifications = rememberNotificationRequest { notificationAllowed = hasNotificationPermission(context) }
+
+    fun refreshRecommendation() {
+        val selected = gender ?: return
+        val weight = weightText.toIntOrNull()?.takeIf { it in 20..200 }
+        val raw = GoalCalculator.calculateRawGoal(selected, weight, activity)
+        goal = GoalCalculator.calculateRecommendedGoal(selected, weight, activity)
+        showClampNote = GoalCalculator.exceedsRecommendationLimit(raw)
     }
 
     fun refreshPermissionStatus() {
@@ -71,8 +69,6 @@ fun OnboardingScreen(onComplete: () -> Unit) {
 
     LaunchedEffect(step) {
         if (step == 2) {
-            // 进入提醒步骤时按目标预选建议间隔（用户仍可改）
-            intervalHours = GoalCalculator.suggestedIntervalHours(goal)
             refreshPermissionStatus()
         }
     }
@@ -95,21 +91,16 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             goal = goal,
             intervalHours = intervalHours
         )
-        if (!scheduled) {
-            // 精确闹钟权限被拒时排不上：保留引导结论但明确告知，与提醒卡片口径一致
-            Toast.makeText(
-                context,
-                "精确闹钟权限未开启，请到系统设置允许后提醒才能准时",
-                Toast.LENGTH_LONG
-            ).show()
-        }
+        if (scheduled && intervalHours > 0 && !notificationAllowed) requestNotifications()
         onComplete()
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp)
+            .safeDrawingPadding()
+            .imePadding()
+            .padding(20.dp)
     ) {
         Text(
             text = "第 ${step + 1} / 3 步",
@@ -118,8 +109,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
         )
         Spacer(modifier = Modifier.height(16.dp))
 
-        // 内容区独占剩余高度：WelcomeStep 内部的 weight 占位只在这里生效，
-        // 底部按钮行始终钉在屏幕内（否则欢迎页会把按钮挤出屏幕）
+        // 每一步独立滚动，底部操作保持可见。
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -129,11 +119,11 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 0 -> WelcomeStep()
                 1 -> ProfileStep(
                     gender = gender,
-                    onGenderChange = { gender = it },
+                    onGenderChange = { gender = it; refreshRecommendation() },
                     weightText = weightText,
-                    onWeightChange = { weightText = it.filter { c -> c.isDigit() } },
+                    onWeightChange = { weightText = it.filter { c -> c.isDigit() }; refreshRecommendation() },
                     activity = activity,
-                    onActivityChange = { activity = it },
+                    onActivityChange = { activity = it; refreshRecommendation() },
                     goal = goal,
                     onGoalChange = { goal = GoalCalculator.snapManualGoal(it.toInt()) }
                 )
@@ -141,6 +131,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     intervalHours = intervalHours,
                     onIntervalChange = { intervalHours = it },
                     notificationAllowed = notificationAllowed,
+                    requestNotifications = requestNotifications,
                     exactAlarmAllowed = exactAlarmAllowed,
                     goalMl = goal,
                     onOpenAlarmSettings = { viewModel.openAlarmSettings() }
@@ -185,7 +176,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                     onClick = { step = 2 },
                     modifier = Modifier.weight(2f),
                     shape = RoundedCornerShape(14.dp),
-                    enabled = gender != null
+                    enabled = gender != null && (weightText.isEmpty() || weightKg != null)
                 ) {
                     Text("下一步")
                 }
@@ -207,7 +198,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             text = {
                 Text(
                     "按你的体重计算出的每日饮水量超过了 ${GoalCalculator.MAX_GOAL_ML} ml 的建议上限，" +
-                        "已按上限设置；如确有需要可手动调高。"
+                        "已按上限设置。请按实际需要调整目标。"
                 )
             },
             confirmButton = {
@@ -221,11 +212,11 @@ fun OnboardingScreen(onComplete: () -> Unit) {
 @Composable
 private fun WelcomeStep() {
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.weight(1f))
-        Text(text = "💧", fontSize = 64.sp)
+        Spacer(modifier = Modifier.height(30.dp))
+        Image(painterResource(R.drawable.bay_ray), null, Modifier.size(112.dp))
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "欢迎使用喝水提醒",
@@ -246,7 +237,7 @@ private fun WelcomeStep() {
                 modifier = Modifier.padding(vertical = 4.dp)
             )
         }
-        Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(30.dp))
     }
 }
 
@@ -293,8 +284,8 @@ private fun ProfileStep(
             onValueChange = onWeightChange,
             modifier = Modifier.fillMaxWidth(),
             label = { Text("体重（可选，kg）") },
-            supportingText = { Text("20 – 200 kg；留空则不按体重校准") },
-            isError = weightText.toIntOrNull()?.let { it !in 20..200 } == true,
+            supportingText = { Text("20–200 kg，留空则不按体重校准") },
+            isError = weightText.isNotEmpty() && weightText.toIntOrNull() !in 20..200,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
             shape = RoundedCornerShape(12.dp)
@@ -347,7 +338,7 @@ private fun ProfileStep(
                     valueRange = 1000f..5000f
                 )
                 Text(
-                    text = "范围 1000 – 5000 ml，步长 100；EFSA 总水分口径，含食物水分，可按习惯手改",
+                    text = "1000–5000 ml，每档 100 ml。估算含食物水分，请按实际需要调整。",
                     fontSize = 11.sp,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -362,11 +353,11 @@ private fun ReminderStep(
     intervalHours: Int,
     onIntervalChange: (Int) -> Unit,
     notificationAllowed: Boolean,
+    requestNotifications: () -> Unit,
     exactAlarmAllowed: Boolean,
     goalMl: Int,
     onOpenAlarmSettings: () -> Unit
 ) {
-    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -379,22 +370,13 @@ private fun ReminderStep(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "按 $goalMl ml 的目标，建议每 ${intervalHours} 小时提醒一次（也可自选）",
+            text = if (intervalHours == 0) "提醒已关闭 · 可选每 ${GoalCalculator.suggestedIntervalHours(goalMl)} 小时提醒" else "目标 $goalMl ml · 每 $intervalHours 小时提醒一次",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0 to "不提醒", 1 to "每小时", 2 to "每2小时", 3 to "每3小时")
-                .forEach { (hours, label) ->
-                    FilterChip(
-                        selected = intervalHours == hours,
-                        onClick = { onIntervalChange(hours) },
-                        label = { Text(label) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-        }
+        ChoiceRow(listOf("不提醒", "每小时", "每2小时", "每3小时"), intervalHours, onIntervalChange)
+        if (intervalHours == 0) return@Column
 
         Spacer(modifier = Modifier.height(20.dp))
         HorizontalDivider()
@@ -405,29 +387,20 @@ private fun ReminderStep(
             granted = notificationAllowed,
             grantedText = "已开启，提醒可以正常显示",
             missingActionLabel = "去开启",
-            onMissingAction = {
-                runCatching {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    )
-                }
-            }
+            onMissingAction = requestNotifications
         )
         Spacer(modifier = Modifier.height(12.dp))
         PermissionRow(
             title = "精确闹钟",
             granted = exactAlarmAllowed,
-            grantedText = "已允许，提醒时间准确",
+            grantedText = "已允许安排精确提醒",
             missingActionLabel = "去设置",
-            onMissingAction = {
-                runCatching { onOpenAlarmSettings() }
-            }
+            onMissingAction = onOpenAlarmSettings
         )
 
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "夜间免打扰时段、电池优化白名单等细节，可稍后在首页的提醒卡片里设置。",
+            text = "可在「定时提醒」中调整免打扰时段、查看权限和后台运行设置。",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

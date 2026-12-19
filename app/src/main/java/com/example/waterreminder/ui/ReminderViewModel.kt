@@ -13,6 +13,10 @@ import com.example.waterreminder.notification.AlarmManagerHelper
  */
 class ReminderViewModel(private val helper: AlarmManagerHelper) : ViewModel() {
 
+    internal val nextTrigger = helper.nextTrigger
+
+    fun canSchedule() = helper.canScheduleExactAlarms()
+    fun openAlarmSettings() = helper.openAlarmSettings()
     /** 已保存的提醒间隔（0 = 关闭） */
     fun savedInterval(): Int = helper.getSavedInterval()
 

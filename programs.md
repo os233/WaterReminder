@@ -39,7 +39,7 @@ Android 系统 / 用户
 
 **位置：** `MainActivity.kt`、`WaterReminderApp.kt`
 
-- `MainActivity` 是 Android Activity 入口，承接系统生命周期与权限请求，完成应用级 Compose 装配（`setContent` 提供主题、导航与屏幕组合），并触发更新检查。
+- `MainActivity` 装配主题、导航和更新入口。回到前台时静默复核闹钟、下载会话并刷新组件。通知与精确闹钟授权由用户开启提醒时触发。
 - `WaterReminderApp` 是在 Manifest 注册的 `Application` 入口，当前没有额外初始化逻辑；不要预设把装配逻辑放在这里。
 - 不在入口层堆放 Room 查询细节、闹钟算法或远程 Manifest 解析；这些逻辑由对应模块负责。
 
@@ -47,9 +47,9 @@ Android 系统 / 用户
 
 **位置：** `ui/WaterReminderScreen.kt`、`ui/HistoryScreen.kt`、`ui/RememberToday.kt`、`ui/theme/`
 
-- `WaterReminderScreen` 展示饮水概览、每日目标、记录与提醒设置，并将用户操作交给本屏 `HomeViewModel`。
+- `WaterReminderScreen` 展示当日折算进度、每日目标、快捷记录和可选的潮汐湾入口。首页和 `SettingsScreen` 复用同一提醒入口，伙伴与图鉴共用 `BayScreen` 和 `BayProgress`。
 - `HistoryScreen` 展示历史记录及日期汇总，操作交给 `HistoryViewModel`。
-- 每屏一个 ViewModel（`HomeViewModel` / `HistoryViewModel` / `ReminderViewModel` / `OnboardingViewModel`），手动 factory 构造，无 DI；它们是业务操作（写库、排闹钟、落偏好）的状态持有者。ViewModel 不自建「今天」的日期源——观察哪个日期、何时跨天刷新由界面的 `rememberToday()` 决定后传入。
+- 按功能使用 `HomeViewModel`、`HistoryViewModel`、`ReminderViewModel`、`OnboardingViewModel` 和 `BayViewModel`，手动 factory 构造。UI 通过 `rememberToday()` 决定观察日期，写入按操作发生的本地时间归日。
 - `RememberToday` 提供与生命周期同步的当前日期：进入 `STARTED` 时立即刷新，可见期间每 60 秒轮询。界面日期不得自行缓存成跨生命周期快照；更多约束见 `AGENTS.md`。
 - `theme/` 只承载 Compose 主题、颜色与字体定义。
 - UI 负责呈现和交互，不复制数据存储、闹钟调度或网络协议逻辑。业务操作经 ViewModel 调用数据出口与提醒能力；Compose 直接保留的只有展示态初始化读取（如引导页预填个人资料）与 Snackbar 时机等呈现决策，不要为此再臆造抽象层。
@@ -60,8 +60,8 @@ Android 系统 / 用户
 
 - `AlarmManagerHelper` 读取提醒与免打扰偏好，安排、取消或恢复精确闹钟，并持久化恢复所需的下一次触发时间。
 - `AlarmReceiver` 接收提醒广播；先衔接下一次调度，再按免打扰规则决定是否发布通知。通知通过 `NotificationManager` / `NotificationCompat` 建立，点击后回到主界面，并附带三档快捷记录动作按钮。
-- `QuickAddReceiver` 接收提醒通知与小部件的快捷记录广播；按固定「水」语义写一条饮水记录（钳制 1–5000 ml），并以独立静默渠道在原通知 ID 上重发 3 秒自动消失的反馈。它只补记录与反馈，不衔接提醒调度。
-- `BootReceiver` 在设备启动或应用更新等系统事件后，根据已保存状态恢复有效提醒。
+- `QuickAddReceiver` 只接受 1–5000 ml 的水。每条新提醒的三个动作共享一次消费资格，组件允许逐次点击。独立静默通知提供 8 秒按行 ID 撤销，组件点击不取消饮水提醒。
+- `BootReceiver` 在开机、覆盖安装、精确闹钟授权、时间或时区变化后，按保存的计划恢复提醒并刷新组件。
 - 本模块拥有闹钟和通知的系统交互边界，不负责 Compose 页面状态或饮水记录持久化。提醒调度、跨午夜免打扰、后台引导及禁止前台保活等不变量见 `AGENTS.md`。
 
 ### 2.4 本地数据模块 `data/`
@@ -82,16 +82,16 @@ Android 系统 / 用户
 **位置：** `data/remote/UpdateChecker.kt`、`data/remote/UpdateInfo.kt`
 
 - `UpdateChecker` 使用 OkHttp 获取唯一发布 Manifest，显式解析、校验字段，并根据版本码产生检查结果；更新检查状态使用独立偏好设置维护。
-- `UpdateInfo` 是通过校验后的更新数据载体，包含版本码、版本名、HTTPS APK 地址及可选 SHA-256。
-- 更新模块承载检查、解析校验以及下载（`DownloadManager`）、SHA-256 核对、安装器调用的完整链路（均实现于 `UpdateChecker`）；各环节不得绕过 `AGENTS.md` 规定的安全步骤。
+- `UpdateInfo` 承载版本、官方 HTTPS 地址与摘要。保留可空的旧调用签名，解析和下载入口均拒绝缺失或非法的 SHA-256。
+- `UpdateDownloadCoordinator` 串行管理系统下载，`UpdateDownloadSession` 保存可重新核对的任务身份。广播只触发状态查询，安装由前台确认，校验摘要和 APK 元数据后交给系统。
 - 更新检查与本地饮水记录、提醒调度相互独立。网络失败不得阻断应用其他功能。
 
 ### 2.6 桌面小部件模块 `widget/`
 
 **位置：** `widget/WaterWidgetProvider.kt`、`widget/WaterWidgetUpdater.kt`
 
-- `WaterWidgetProvider` 是 AppWidgetProvider，只在系统触发 `onUpdate` 时委托刷新。
-- `WaterWidgetUpdater` 是唯一知道如何渲染与推送小部件的组件：读取当日折算总量与每日目标，构造 RemoteViews 推送到全部实例；饮水记录或目标变化后由数据变更方调用，小部件自身不观察数据库。
+- `WaterWidgetProvider` 负责更新、尺寸变更、删除和备份恢复后的 ID 映射。`WidgetSettingsActivity` 使用 `WidgetPreferences` 保存各实例的外观与单键容量。
+- `WaterWidgetUpdater` 合并并串行推送 RemoteViews。Android 12 起由桌面从多尺寸布局选取，旧版按宿主上报尺寸选择。组件和应用共用日期、伙伴素材、当日汇总与每日目标。
 - 小部件的「今天」在每次刷新时以 `LocalDate.now()` 计算，并靠 `updatePeriodMillis` 的 30 分钟系统周期兜底跨午夜；`rememberToday()` 的生命周期刷新约束只针对应用内 Compose 界面（见 AGENTS.md）。
 - 快捷记录按钮复用 `notification/QuickAddReceiver`，不另建写入路径。
 
@@ -102,11 +102,11 @@ Android 系统 / 用户
 1. 用户在 Compose 页面新增或删除记录，操作交给本屏 ViewModel。
 2. ViewModel 经 `WaterRecordRepository` 写入 Room，写完由 repository 统一刷新小部件。
 3. DAO 的 `Flow` 查询发出最新记录或汇总，界面收集后更新页面。
-4. 每日汇总按记录日期聚合 `amount × hydration`（口径见 `WaterStats`），日期参数由调用方传入；UI 当前日期由 `rememberToday()` 提供。
+4. 每日汇总按记录日期聚合 `amount × hydration`，以百分之一毫升为单位累加后取整。新增饮品系数须能用两位小数精确表示。日期参数由调用方传入；UI 当前日期由 `rememberToday()` 提供。
 
 ### 3.2 目标与提醒设置
 
-1. UI 通过 `UserPrefs` 读写每日饮水目标，通过提醒偏好接口读取/保存提醒选项。
+1. 各屏经 ViewModel 和 `WaterRecordRepository` 修改目标。偏好变化通过 Flow 传给观察者。达标按当前目标回算，伙伴只依赖截至今天的不同记录日。提醒计划单独由 `AlarmManagerHelper` 管理。
 2. 提醒设置变化后，`AlarmManagerHelper` 安排或取消系统闹钟。
 3. 闹钟触发时，Android 调用 `AlarmReceiver`；接收器安排下一轮提醒，再依据免打扰状态决定是否通知。
 4. 设备重启或应用替换后，`BootReceiver` 读取持久状态并委托恢复逻辑。
@@ -175,7 +175,7 @@ data/         ──► Room、SQLite、SharedPreferences
 ### 5.3 远程更新数据
 
 - 更新唯一来源和顶层 JSON 字段是已发布客户端协议。解析必须逐字段显式校验，不能依赖 Gson 默认值。
-- `versionCode` 是比较依据；APK 地址仅允许 HTTPS；有效 SHA-256 为 64 位十六进制。
+- `versionCode` 是正整数比较依据。APK 地址须匹配本仓库正式版本，SHA-256 必填，格式为 64 位十六进制。
 - 解析失败返回失败结果，不抛出影响主流程的异常；安装前校验下载文件摘要。具体字段与失败行为以 `AGENTS.md`「应用内更新兼容契约」为准。
 
 ### 5.4 系统交互接口

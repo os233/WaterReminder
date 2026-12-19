@@ -3,13 +3,15 @@ package com.example.waterreminder.ui
 import android.content.Context
 import android.os.Build
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.waterreminder.data.ActivityLevel
 import com.example.waterreminder.data.Gender
 import com.example.waterreminder.data.UserPrefs
+import com.example.waterreminder.data.WaterRecordRepository
 import com.example.waterreminder.notification.AlarmManagerHelper
-import com.example.waterreminder.widget.WaterWidgetUpdater
+import kotlinx.coroutines.launch
 
 /**
  * 首启引导的状态持有者：「完成引导」的落库编排（个人资料、目标、提醒排定、
@@ -37,7 +39,9 @@ class OnboardingViewModel(
         UserPrefs.setUserGender(appContext, gender)
         UserPrefs.setUserWeightKg(appContext, weightKg)
         UserPrefs.setUserActivityLevel(appContext, activity)
-        UserPrefs.setDailyGoal(appContext, goal)
+        viewModelScope.launch {
+            WaterRecordRepository.from(appContext).setDailyGoal(goal)
+        }
         val scheduled = if (intervalHours > 0) {
             alarmHelper.setRepeatingAlarm(intervalHours)
         } else {
@@ -45,10 +49,10 @@ class OnboardingViewModel(
             alarmHelper.cancelAlarm()
             true
         }
-        // 新装用户尚无记录：把目标先推给小部件，进度条立刻可见
-        WaterWidgetUpdater.push(appContext, 0, goal)
         return scheduled
     }
+
+    fun savedInterval() = alarmHelper.getSavedInterval()
 
     /** 跳过也要落标记：否则下次启动（仍无记录）会再次进引导 */
     fun skipOnboarding() {

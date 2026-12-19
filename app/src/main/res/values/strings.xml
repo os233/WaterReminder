@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">喝水提醒</string>
+    <string name="today">今天</string>
+    <string name="history">历史</string>
+    <string name="settings">设置</string>
+    <string name="bay">潮汐湾</string>
+    <string name="record">记一杯</string>
+    <string name="widget_title">今日补水</string>
+    <string name="widget_description">查看折算补水量，轻点容量即可记水</string>
+    <string name="widget_config">设置桌面组件</string>
+    <string name="widget_loading">正在读取记录…</string>
+    <string name="widget_add">+%1$d ml</string>
+    <string name="widget_content">记一杯 %1$d 毫升的水</string>
+    <string name="widget_error">轻点打开应用重试</string>
+    <string name="widget_preview_amount">1,200 / 2,000 ml</string>
+    <string name="widget_preview_first">+200</string>
+    <string name="widget_preview_second">+350</string>
+    <string name="widget_preview_third">+500</string>
+</resources>

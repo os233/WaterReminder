@@ -20,7 +20,9 @@ import kotlinx.coroutines.flow.Flow
 class HistoryViewModel(private val repository: WaterRecordRepository) : ViewModel() {
 
     /** 全部日期折算总量：周窗口 / 月度达标 / 连续天数的数据源 */
-    fun allDailyTotals(): Flow<List<DailyTotal>> = repository.allDailyTotals()
+    private val totals = repository.allDailyTotals()
+    internal val goals = repository.goals
+    fun allDailyTotals(): Flow<List<DailyTotal>> = totals
 
     /** 某日全部记录，按时间倒序 */
     fun recordsByDate(date: String): Flow<List<WaterRecord>> = repository.recordsByDate(date)
@@ -39,6 +41,12 @@ class HistoryViewModel(private val repository: WaterRecordRepository) : ViewMode
 
     /** 清空某日全部记录（「清空今日」入口，不可恢复） */
     suspend fun clearDate(date: String) = repository.clearDate(date)
+
+    internal suspend fun clearToday(date: String): Boolean {
+        if (date != java.time.LocalDate.now().toString()) return false
+        clearDate(date)
+        return true
+    }
 
     /** 全量导出 CSV 到 SAF 选定的目标，返回条数；失败原样抛出由界面提示 */
     suspend fun exportCsv(uri: Uri): Int = repository.exportAllToCsv(uri)

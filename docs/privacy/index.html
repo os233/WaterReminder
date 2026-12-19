@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>隐私政策 — 喝水提醒 WaterReminder</title>
-<meta name="description" content="WaterReminder 隐私政策：不收集、不上传任何用户数据，饮水记录仅保存在本机。">
+<meta name="description" content="了解 WaterReminder 如何存储记录、使用系统备份、导出 CSV 及检查更新。">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.6c3.9 4.5 6.4 7.9 6.4 11.2A6.4 6.4 0 0 1 12 20.2a6.4 6.4 0 0 1-6.4-6.4c0-3.3 2.5-6.7 6.4-11.2Z' fill='%231b7cc0'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="../assets/style.css">
 </head>
@@ -35,30 +35,26 @@
 <main>
 
   <h1>隐私政策</h1>
-  <p class="lede">生效日期：2026-09-15 · 适用应用：喝水提醒 WaterReminder（<code>com.example.waterreminder</code>）</p>
+  <p class="lede">适用于喝水提醒 WaterReminder（<code>com.example.waterreminder</code>）</p>
 
-  <p class="notice">一句话版本：这个应用不收集、不上传你的任何个人数据，饮水记录只存在你自己的手机上。</p>
+  <p class="notice">应用不会主动上传饮水记录或个人资料。Android 系统备份、换机和你选择的导出位置可能使数据离开本机。</p>
 
-  <h2>1. 收集哪些数据</h2>
-  <p>不收集。应用不要求注册账号，不索取姓名、手机号、邮箱、位置、通讯录、相册等任何个人信息。</p>
+  <h2>1. 应用保存哪些数据</h2>
+  <p>应用保存饮水日期、时间、饮品、容量、折算系数、每日目标、提醒与外观设置。你可以跳过引导，或填写性别、体重和运动量来估算目标。应用不要求账号、手机号、定位或通讯录。潮汐湾根据已有记录日计算进度。</p>
 
-  <h2>2. 是否上传用户数据</h2>
-  <p>不上传。应用没有账号体系，也没有自建的服务端，你的饮水记录、目标设置、提醒设置都不会离开设备。</p>
+  <h2>2. 本地存储与系统备份</h2>
+  <p>记录保存在设备的应用私有数据库与偏好设置中。开发者没有托管这些数据的服务器。若开启系统备份或使用换机工具，Android 或设备厂商的服务可能备份或迁移记录、资料和设置，具体取决于系统设置与服务条款。可在系统备份设置中管理。</p>
+  <p>应用的 Android 备份规则排除了临时安装包、下载会话和更新检查时间。</p>
 
-  <h2>3. 饮水记录保存在哪里</h2>
-  <p>保存在设备本地的应用私有数据库（Android Room / SQLite）与本地偏好设置中。卸载应用或在系统设置里清除应用数据，这些记录会被一并删除。</p>
+  <h2>3. 导出和屏幕展示</h2>
+  <p>导出 CSV 时，由你选择存储位置。选择云盘后，该服务可能上传并保留文件。通知、锁屏和桌面组件可能显示记录量，展示范围可在系统设置中调整。</p>
 
-  <h2>4. 是否使用第三方服务</h2>
-  <p>应用不集成任何第三方 SDK，不含广告 SDK、崩溃上报 SDK、推送 SDK 或统计分析 SDK。</p>
+  <h2>4. 第三方服务</h2>
+  <p>应用不集成广告、统计分析、远程推送或崩溃上报服务。</p>
 
-  <h2>5. 网络请求说明</h2>
-  <p>应用唯一的网络行为是<strong>检查版本更新</strong>：启动时读取本站在 GitHub Pages 上托管的静态版本清单（<code>https://os233.github.io/WaterReminder/version.json</code>），有新版本时从 GitHub Releases 下载安装包。</p>
-  <ul>
-    <li>该请求只读取公开的版本信息，不携带任何用户数据</li>
-    <li>与任何网络请求一样，GitHub 作为服务方会看到发起请求的 IP 地址与 User-Agent，这属于其自身的隐私政策管辖范围</li>
-    <li>请求失败或断网时应用会静默跳过检查，不影响正常使用</li>
-    <li>为避免频繁请求，自动检查最多每 12 小时一次</li>
-  </ul>
+  <h2>5. 网络请求</h2>
+  <p>应用通过 GitHub Pages 读取公开版本清单（<code>https://os233.github.io/WaterReminder/version.json</code>）。你确认下载时，系统从 GitHub Releases 获取 APK。请求不携带饮水记录或个人资料。GitHub 可能接收 IP 地址及 User-Agent 等网络信息。</p>
+  <p>成功检查后 12 小时内跳过自动请求。检查失败不影响记录和提醒。手动检查可随时发起。</p>
 
   <h2>6. 是否包含统计服务</h2>
   <p>不包含。应用不上报使用行为、不记录页面停留、不做用户画像。</p>
@@ -69,7 +65,8 @@
       <tr><th>权限</th><th>用途</th></tr>
     </thead>
     <tbody>
-      <tr><td>通知</td><td>显示喝水提醒</td></tr>
+      <tr><td>通知与振动</td><td>显示喝水提醒及快捷操作反馈</td></tr>
+      <tr><td>请求忽略电池优化</td><td>按你的操作打开系统设置，减少提醒延迟</td></tr>
       <tr><td>闹钟和提醒</td><td>按设定间隔精确触发提醒</td></tr>
       <tr><td>开机自启</td><td>重启后恢复提醒计划</td></tr>
       <tr><td>网络</td><td>仅用于检查更新与下载安装包</td></tr>
@@ -84,7 +81,7 @@
     <li>清空当日记录：在「历史」页选中今天，点右上角的删除按钮</li>
     <li>删除全部数据：系统设置 → 应用 → 喝水提醒 → 存储 → 清除数据；或直接卸载应用</li>
   </ul>
-  <p>数据只在本机，删除后无法恢复，也没有服务端副本。</p>
+  <p>清除本地数据不会删除先前导出的文件或系统已有的备份。如需一并删除，请在相应位置单独管理。</p>
 
   <h2>9. 儿童隐私</h2>
   <p>应用不面向儿童设计，也不会有意收集儿童的任何信息 —— 实际上它不收集任何人的信息。</p>

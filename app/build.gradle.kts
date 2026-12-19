@@ -17,6 +17,10 @@ val keystoreProps = Properties().apply {
 val releaseKeystoreFile = keystoreProps.getProperty("storeFile")?.let { rootProject.file(it) }
 val hasReleaseKeystore = releaseKeystoreFile?.exists() == true
 
+ksp {
+    arg("room.schemaLocation", file("schemas").absolutePath)
+}
+
 android {
     namespace = "com.example.waterreminder"
     compileSdk = 36
@@ -27,8 +31,8 @@ android {
         targetSdk = 36
         // 预发布写法：versionName 带 `-<后缀>`（如 `0.0.1-beta.1`），tag 必须与之一致
         // （`sync_version.py --expect-tag` 要求严格相等），且预发布不写回 Manifest —— 见 AGENTS.md。
-        versionCode = 14
-        versionName = "0.2.1"
+        versionCode = 15
+        versionName = "0.3.0"
     }
 
     signingConfigs {
@@ -113,7 +117,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.compose.material:material-icons-core")
 
     val roomVersion = "2.6.1"
     implementation("androidx.room:room-runtime:$roomVersion")

@@ -2,10 +2,11 @@ package com.example.waterreminder.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
@@ -48,7 +49,7 @@ internal fun AboutDialog(
         },
         title = { Text("关于") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(
                     text = "喝水提醒 WaterReminder",
                     fontWeight = FontWeight.Bold,
@@ -62,7 +63,7 @@ internal fun AboutDialog(
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "开源、无广告、无账号。饮水记录只保存在本机，不会上传。",
+                    text = "开源、无广告、无账号。应用不主动上传饮水记录。Android 系统可能根据你的设置备份或迁移应用数据。",
                     fontSize = 14.sp,
                     lineHeight = 20.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

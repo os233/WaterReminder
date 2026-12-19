@@ -6,10 +6,13 @@ import java.time.YearMonth
 /**
  * 饮水统计口径（纯函数，便于单测）。连续达标天数、月度达标、最近 7 天窗口与
  * 水合折算被首页、历史页、导出多处消费，口径只在此处定义一次。
- * DAO 汇总 SQL 的 `SUM(amount * hydration)` 与 [effectiveAmount] 同口径——
+ * DAO 汇总 SQL 按百分之一毫升累加，与 [effectiveAmount] 同口径——
  * SQL 侧无法复用 Kotlin 函数，靠注释与 DrinkTypeHydrationTest 锚定系数。
  */
 object WaterStats {
+    internal fun percent(total: Int, goal: Int): Int =
+        (total.toLong() * 100 / goal).coerceIn(0L, 100L).toInt()
+
 
     /** 单条记录的折算量：amount × hydration（显示取整或导出保留小数由调用方决定） */
     fun effectiveAmount(amount: Int, hydration: Double): Double = amount * hydration
@@ -41,7 +44,11 @@ object WaterStats {
         today: LocalDate
     ): Pair<Int, Int> {
         val map = totals.associate { it.recordDate to it.total }
-        val countedDays = if (month == YearMonth.from(today)) today.dayOfMonth else month.lengthOfMonth()
+        val countedDays = when {
+            month > YearMonth.from(today) -> 0
+            month == YearMonth.from(today) -> today.dayOfMonth
+            else -> month.lengthOfMonth()
+        }
         var reached = 0
         for (day in 1..countedDays) {
             if ((map[month.atDay(day).toString()] ?: 0) >= goal) reached++
@@ -61,12 +68,13 @@ object WaterStats {
     /** 周统计摘要：达标天数、有记录天数、有记录日均（无记录时为 0） */
     data class WeeklySummary(val reachedDays: Int, val loggedDays: Int, val average: Int)
 
-    fun weeklySummary(week: List<Pair<LocalDate, Int>>, goal: Int): WeeklySummary {
-        val loggedDays = week.count { it.second > 0 }
-        return WeeklySummary(
-            reachedDays = week.count { it.second >= goal },
-            loggedDays = loggedDays,
-            average = if (loggedDays > 0) week.sumOf { it.second } / loggedDays else 0
-        )
-    }
+    fun weeklySummary(week: List<Pair<LocalDate, Int>>, goal: Int): WeeklySummary =
+        recordedSummary(week.filter { it.second > 0 }, goal)
+
+    /** 已知哪些日期有记录时，即使折算取整为 0 也计入日均分母。 */
+    internal fun recordedSummary(recorded: List<Pair<LocalDate, Int>>, goal: Int) = WeeklySummary(
+        reachedDays = recorded.count { it.second >= goal },
+        loggedDays = recorded.size,
+        average = if (recorded.isEmpty()) 0 else recorded.sumOf { it.second } / recorded.size
+    )
 }
