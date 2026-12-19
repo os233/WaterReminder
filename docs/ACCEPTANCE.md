@@ -16,7 +16,7 @@ git diff --check
 Debug 产物在 `app/build/outputs/apk/debug/`。在空白测试设备或已有同签名 Debug 的设备上，从项目根目录执行以下命令。
 
 ```bash
-adb install -r app/build/outputs/apk/debug/WaterReminder_v0.3.0_debug.apk
+adb install -r app/build/outputs/apk/debug/WaterReminder_v0.3.1_debug.apk
 adb shell am start -W -n com.example.waterreminder/.MainActivity
 ```
 
