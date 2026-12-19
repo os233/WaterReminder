@@ -4,7 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84)
 
-一个开源、无广告、无账号的 Android 饮水记录工具。可以只用快捷记录和提醒，也可以开启「潮汐湾」，让不同日子的记录慢慢填满一座小海湾。
+一个开源、无广告、无账号、本地隐私存储的 **Android 喝水提醒与饮水记录应用**（Kotlin + Material 3）。支持快捷打卡、桌面小组件、多饮品补水折算、定时提醒与免打扰、年度热力图统计及 CSV 导出；也可以开启「潮汐湾」，让不同日子的记录慢慢填满一座小海湾。
 
 [项目官网](https://os233.github.io/WaterReminder/) · [使用说明](docs/USAGE.md) · [设备验收清单](docs/ACCEPTANCE.md)
 
