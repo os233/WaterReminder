@@ -4,9 +4,9 @@
 
 **[下载正式版](https://os233.github.io/WaterReminder/download/)**　·　[官网交互预览](https://os233.github.io/WaterReminder/)　·　[使用指南](docs/USAGE.md)　·　[更新日志](https://github.com/os233/WaterReminder/releases)
 
-[![开发版界面示意。左侧是带海景进度和三档容量的今天页，中间是深色的七天统计，右侧是潮汐湾伙伴图鉴。](docs/images/preview.jpg)](https://os233.github.io/WaterReminder/)
+[![界面预览。左侧是带海景进度和三档容量的今天页，中间是深色的七天统计，右侧是潮汐湾伙伴图鉴。](docs/images/preview.jpg)](https://os233.github.io/WaterReminder/)
 
-> 图中是按开发版布局制作的网页示意，使用示例数据。正式安装包的功能以 [Release 说明](https://github.com/os233/WaterReminder/releases) 为准。
+> 图中使用示例数据。点击图片可在网页上试记一杯水、查看历史或切换海洋伙伴。动态水景和 3D 伙伴可以在 Android 应用中体验。
 
 ## 从第一杯开始
 
@@ -27,7 +27,7 @@
 | ![小蝠鲼](docs/images/bay_ray.webp) | ![塔螺](docs/images/bay_shell.webp) | ![金色小鱼](docs/images/bay_fish.webp) | ![海星](docs/images/bay_star.webp) | ![珊瑚](docs/images/bay_coral.webp) | ![海胆](docs/images/bay_urchin.webp) |
 | 小蝠鲼 | 塔螺 | 金色小鱼 | 海星 | 珊瑚 | 海胆 |
 
-点选图鉴中已发现的伙伴，选择「在首页陪伴我」。桌面组件使用静态图。**开发版**还支持在海景上左右滑动，旋转查看 3D 模型。开启「减少动画」后，水波、气泡和伙伴的自动动作会暂停。
+点选图鉴中已发现的伙伴，在上方海景左右滑动，旋转查看 3D 模型。选择「在首页陪伴我」，就能把它带回首页。开启「减少动画」后，水波、气泡和伙伴的自动动作会暂停。桌面组件使用静态图。
 
 ## 数据与隐私
 

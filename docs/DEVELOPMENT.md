@@ -77,7 +77,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
 - 首页的网页预览使用构造数据，刷新后重置。饮品和伙伴信息对应 `DrinkType.kt`、`BayProgress.kt`，布局参考 `WaterReminderScreen.kt`、`HistoryScreen.kt` 和 `BayScreen.kt`。网页不运行 Android 着色器。
-- 修改预览时，同步核对 [README](../README.md) 与[使用说明](USAGE.md)共用的 `images/preview.jpg`。网站的 `images/bay_*.webp` 和 `images/lagoon.jpg` 来自海湾开发版的美术资源。
+- 修改预览时，同步核对 [README](../README.md) 与[使用说明](USAGE.md)共用的 `images/preview.jpg`。网站的 `images/bay_*.webp` 和 `images/lagoon.jpg` 来自 Android 应用的海湾主题资源。
 - 预览下载和日志时需要联网。站点读取当前工作树的 `version.json`，可能与线上清单不同。详见[发布与维护](RELEASE.md)。
 
 ## 项目结构
