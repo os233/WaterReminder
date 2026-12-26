@@ -79,11 +79,26 @@ class AlarmManagerHelper(private val context: Context) {
     /** 后台接收器仅消费当前计划，忽略取消、已续排或旧间隔的广播。 */
     internal fun consumeAlarm(interval: Int, trigger: Long): Boolean {
         val now = System.currentTimeMillis()
-        if (!alarmIsDue(getSavedInterval(), prefs.getLong(KEY_NEXT_TRIGGER, 0), interval, trigger, now)) {
-            Log.i(TAG, "ignored stale alarm")
-            return false
+        val saved = getSavedInterval()
+        val scheduled = prefs.getLong(KEY_NEXT_TRIGGER, 0L)
+        when (alarmDecision(saved, scheduled, interval, trigger, now)) {
+            AlarmDecision.IGNORE -> {
+                Log.i(TAG, "ignored stale alarm: interval=$interval saved=$saved trigger=$trigger scheduled=$scheduled")
+                return false
+            }
+            AlarmDecision.REARM -> {
+                Log.w(TAG, "early alarm: now=$now scheduled=$scheduled, restoring original time")
+                armAt(scheduled, interval)
+                return false
+            }
+            AlarmDecision.DELIVER -> {
+                val next = now + interval * 3_600_000L
+                if (!armAt(next, interval)) {
+                    // 授权恢复后补排下一次，避免重复消费本次提醒。
+                    prefs.edit { putLong(KEY_NEXT_TRIGGER, next) }
+                }
+            }
         }
-        if (!armAt(now + interval * 3_600_000L, interval)) Log.w(TAG, "alarm rearm blocked")
         return true
     }
 
@@ -100,7 +115,10 @@ class AlarmManagerHelper(private val context: Context) {
      * 应用侧只能在界面上常驻引导 —— 见 `WaterReminderScreen.ReminderSection`。
      */
     private fun armAt(triggerTime: Long, intervalHours: Int): Boolean {
-        if (!canScheduleExactAlarms()) return false
+        if (!canScheduleExactAlarms()) {
+            Log.w(TAG, "alarm blocked: exact alarm permission denied, target=$triggerTime")
+            return false
+        }
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             putExtra("interval_hours", intervalHours)
             putExtra(KEY_NEXT_TRIGGER, triggerTime)
@@ -170,13 +188,10 @@ class AlarmManagerHelper(private val context: Context) {
         }
 
         val scheduledAt = prefs.getLong(KEY_NEXT_TRIGGER, 0L)
-        if (scheduledAt > System.currentTimeMillis()) {
-            armAt(scheduledAt, interval)
-        } else {
-            // 原定时刻已过（多半是 force-stop 期间到的点）→ 重新起算，避免补一个过期的闹钟
-            Log.i(TAG, "restore: scheduled time already passed, re-scheduling from now")
-            armAt(System.currentTimeMillis() + interval * 3_600_000L, interval)
-        }
+        val now = System.currentTimeMillis()
+        val target = restoreTrigger(scheduledAt, now, interval)
+        Log.i(TAG, "restore: scheduled=$scheduledAt now=$now target=$target")
+        armAt(target, interval)
     }
 
     /**
@@ -220,6 +235,18 @@ internal fun isQuietHour(hour: Int, start: Int, end: Int): Boolean = when {
     else -> hour >= start || hour < end
 }
 
-internal fun alarmIsDue(savedInterval: Int, scheduled: Long, interval: Int, trigger: Long, now: Long) =
-    savedInterval > 0 && interval == savedInterval && scheduled > 0 && scheduled <= now &&
-        (trigger == scheduled || trigger == 0L) // 升级前创建的 PendingIntent 不带触发时间
+internal enum class AlarmDecision { IGNORE, REARM, DELIVER }
+
+internal fun alarmDecision(savedInterval: Int, scheduled: Long, interval: Int, trigger: Long, now: Long) = when {
+    savedInterval <= 0 || interval != savedInterval || scheduled <= 0 -> AlarmDecision.IGNORE
+    // 升级前的广播不带触发时间，同样要等到计划时刻。
+    trigger != scheduled && trigger != 0L -> AlarmDecision.IGNORE
+    // 提前几秒也可能跨越免打扰边界，不能提前消费或推进下一次计划。
+    now < scheduled -> AlarmDecision.REARM
+    else -> AlarmDecision.DELIVER
+}
+
+// 恢复时重排过去的时间会立即补发。只保留未过期计划，过期或缺失时从现在起算。
+internal fun restoreTrigger(scheduled: Long, now: Long, interval: Int): Long =
+    if (scheduled > 0 && scheduled >= now) scheduled
+    else now + interval * 3_600_000L

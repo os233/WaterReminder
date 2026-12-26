@@ -1,12 +1,14 @@
 package com.example.waterreminder.ui
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,8 +55,22 @@ fun ReminderSection() {
     var dndStart by remember { mutableIntStateOf(viewModel.dndStartHour()) }
     var dndEnd by remember { mutableIntStateOf(viewModel.dndEndHour()) }
     var notificationsAllowed by remember { mutableStateOf(true) }
-    val requestNotifications = rememberNotificationRequest { notificationsAllowed = hasNotificationPermission(context) }
     var exactAllowed by remember { mutableStateOf(viewModel.canSchedule()) }
+    var pendingHours by rememberSaveable { mutableIntStateOf(0) }
+
+    fun applyInterval(hours: Int) {
+        viewModel.setReminder(hours)
+        selectedInterval = viewModel.savedInterval()
+        exactAllowed = viewModel.canSchedule()
+    }
+
+    val requestNotifications = rememberNotificationRequest {
+        notificationsAllowed = hasNotificationPermission(context)
+        val hours = pendingHours
+        pendingHours = 0
+        if (hours > 0) applyInterval(hours)
+    }
+
     var batteryUnrestricted by remember { mutableStateOf(true) }
 
     // OPPO 系 ROM 的白名单状态在系统里**探测不到**（加与不加，dumpsys 里没有任何标志位变化），
@@ -219,10 +236,12 @@ fun ReminderSection() {
                         val isSelected = selectedInterval == hours
                         Card(
                             onClick = {
-                                val armed = viewModel.setReminder(hours)
-                                selectedInterval = viewModel.savedInterval()
-                                exactAllowed = viewModel.canSchedule()
-                                if (armed && hours > 0 && !notificationsAllowed) requestNotifications()
+                                if (hours > 0 && !hasNotificationPermission(context)) {
+                                    pendingHours = hours
+                                    requestNotifications()
+                                } else {
+                                    applyInterval(hours)
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -445,12 +464,25 @@ private fun openOplusPowerConsumption(context: Context) {
  * 「自启动管理」（`com.oplus.battery/...startupapp.view.StartupAppListActivity`）同样要
  * OPLUS 签名级权限，第三方应用拉不起来，所以那一项只能在文案里写路径、给不出按钮。
  */
-private fun openAppSettings(context: Context) {
-    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+private fun appDetailsIntent(context: Context) =
+    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = "package:${context.packageName}".toUri()
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    runCatching { context.startActivity(intent) }
+
+private inline fun tryOpenSettings(open: () -> Unit): Boolean = try {
+    open()
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
+private fun openAppSettings(context: Context) {
+    val intent = appDetailsIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    if (!tryOpenSettings { context.startActivity(intent) }) {
+        Toast.makeText(context, "无法打开应用详情，请在系统设置中手动打开", Toast.LENGTH_LONG).show()
+    }
 }
 
 internal fun hasNotificationPermission(context: Context): Boolean =
@@ -460,12 +492,24 @@ internal fun hasNotificationPermission(context: Context): Boolean =
 internal fun rememberNotificationRequest(onResult: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { onResult() }
+    val settings = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { onResult() }
     return {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else if (!hasNotificationPermission(context)) {
-            openAppSettings(context)
+            val notifications = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            // 两个页面都用同一个结果回调，返回后再继续引导或应用待选间隔。
+            if (!tryOpenSettings { settings.launch(notifications) } &&
+                !tryOpenSettings { settings.launch(appDetailsIntent(context)) }
+            ) {
+                Toast.makeText(context, "无法打开通知设置，请在系统设置中手动开启通知", Toast.LENGTH_LONG).show()
+                onResult()
+            }
+        } else {
+            onResult()
         }
     }
 }

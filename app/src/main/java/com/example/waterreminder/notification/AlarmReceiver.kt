@@ -131,6 +131,8 @@ class AlarmReceiver : BroadcastReceiver() {
 
         prefs.edit { putString("active_reminder", token).putInt("message_index", (index + 1) % 3) }
         notificationManager.notify(REMINDER_NOTIFICATION_ID, notification)
+        val importance = notificationManager.getNotificationChannel(channelId)?.importance
+        Log.i(TAG, "notification submitted: channel=$channelId importance=$importance")
     }
 }
 

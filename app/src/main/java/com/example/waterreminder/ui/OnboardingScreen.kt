@@ -52,7 +52,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
 
     val weightKg = weightText.toIntOrNull()?.takeIf { it in 20..200 }
 
-    val requestNotifications = rememberNotificationRequest { notificationAllowed = hasNotificationPermission(context) }
+    var finishAfterRequest by rememberSaveable { mutableStateOf(false) }
 
     fun refreshRecommendation() {
         val selected = gender ?: return
@@ -83,16 +83,33 @@ fun OnboardingScreen(onComplete: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun finishOnboarding() {
-        val scheduled = viewModel.finishOnboarding(
+    fun saveAndComplete() {
+        viewModel.finishOnboarding(
             gender = gender ?: Gender.OTHER,
             weightKg = weightKg,
             activity = activity,
             goal = goal,
             intervalHours = intervalHours
         )
-        if (scheduled && intervalHours > 0 && !notificationAllowed) requestNotifications()
         onComplete()
+    }
+
+    val requestNotifications = rememberNotificationRequest {
+        refreshPermissionStatus()
+        if (finishAfterRequest) {
+            finishAfterRequest = false
+            saveAndComplete()
+        }
+    }
+
+    fun finishOnboarding() {
+        if (finishAfterRequest) return
+        if (intervalHours > 0 && !hasNotificationPermission(context)) {
+            finishAfterRequest = true
+            requestNotifications()
+        } else {
+            saveAndComplete()
+        }
     }
 
     Column(
