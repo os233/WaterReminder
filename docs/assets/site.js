@@ -1,12 +1,4 @@
-/*
- * WaterReminder 官网脚本：只做一件事 —— 把「当前可下载的正式版本」填进页面。
- * 无依赖、无构建。
- *
- * 唯一权威是 GitHub Releases：站点文件（version.json）只提供「期望的版本号」，
- * 版本号对应的 Release / asset 必须真实存在才会被展示。两者对不上时页面显示
- * 「暂无可下载版本」，而不是把清单里的数字和一条会 404 的链接当版本信息发出去。
- * 这一条是刻意设计：Release 被删而清单没跟着改，机器判断不出来，只有人看得见。
- */
+/* GitHub Pages 静态站点。首页和下载页只在核实正式 Release 与 APK 后显示直链。 */
 (function () {
   'use strict';
 
@@ -106,7 +98,7 @@
 
       if (/^#{1,6}\s/.test(line)) {
         closeList();
-        html += '<h4>' + escapeHtml(line.replace(/^#+\s*/, '')) + '</h4>';
+        html += '<h3>' + escapeHtml(line.replace(/^#+\s*/, '')) + '</h3>';
         return;
       }
 
@@ -171,17 +163,11 @@
 
   function renderNoRelease(title) {
     setText('[data-latest-version]', title);
-    setText('[data-latest-date]', '');
-    setText('[data-latest-size]', '');
-    setText('[data-latest-sha256]', '');
+    setText('[data-download] span', '查看发布页');
     linkAll('[data-download]', RELEASES_PAGE);
-    document.querySelectorAll('[data-download]').forEach(function (el) {
-      el.setAttribute('aria-disabled', 'true');
-    });
-    linkAll('[data-release-link]', RELEASES_PAGE);
     document.querySelectorAll('[data-latest-notes]').forEach(function (el) {
-      el.innerHTML = '<p class="notice">暂时无法确认正式安装包。' +
-        '按钮已指向 <a href="' + RELEASES_PAGE + '">Releases 页面</a>。</p>';
+      el.innerHTML = '<p class="notice">暂时无法确认正式安装包。请前往 ' +
+        '<a href="' + RELEASES_PAGE + '">GitHub Releases</a> 查看发布记录。</p>';
     });
   }
 
@@ -190,12 +176,8 @@
 
     setText('[data-latest-version]', version ? 'v' + version : '');
     setText('[data-latest-date]', meta.date ? '发布于 ' + meta.date : '');
-    setText('[data-latest-title]', meta.title || ('WaterReminder v' + version));
-
+    setText('[data-download] span', '下载 APK');
     linkAll('[data-download]', apk.browser_download_url);
-    document.querySelectorAll('[data-download]').forEach(function (el) {
-      el.setAttribute('aria-disabled', 'false');
-    });
     if (meta.htmlUrl) linkAll('[data-release-link]', meta.htmlUrl);
 
     setText('[data-latest-size]',
@@ -205,21 +187,7 @@
     setText('[data-latest-sha256]', digest ? 'SHA-256 ' + digest : '');
 
     document.querySelectorAll('[data-latest-notes]').forEach(function (el) {
-      var html = notesHtml(meta.notes);
-      if (meta.stale) {
-        html += '<p class="notice">这条版本说明来自本站的版本清单，与线上 Release 的说明可能不同步。</p>';
-      }
-      el.innerHTML = html;
-    });
-  }
-
-  function renderUnreachable(title) {
-    setText('[data-latest-version]', title);
-    setText('[data-latest-date]', '');
-    linkAll('[data-download]', RELEASES_PAGE);
-    document.querySelectorAll('[data-latest-notes]').forEach(function (el) {
-      el.innerHTML = '<p class="notice">暂时取不到版本信息，可以先去 ' +
-        '<a href="' + RELEASES_PAGE + '">GitHub Releases</a> 看看。</p>';
+      el.innerHTML = notesHtml(meta.notes);
     });
   }
 
@@ -227,15 +195,11 @@
     loadManifest().then(function (manifest) {
       if (!manifest || typeof manifest.versionName !== 'string' ||
           !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(manifest.versionName)) {
-        return renderNoRelease('暂无正式版本');
+        return renderNoRelease('暂时无法确认版本');
       }
 
       var version = cleanVersion(manifest.versionName);
       return findStableRelease('v' + version).then(function (release) {
-        /* 这里只写「尚无可下载的安装包」，不带版本号：首页 hero 区在该槽位前面
-           已经写死了「最新版本」四个字，拼上 `v0.0.1` 会读成
-           「最新版本 v0.0.1 尚无可下载的安装包」—— 既和下方「最新版本」卡片重复，
-           也容易被误读成「v0.0.1 是最新版」。 */
         if (!release) return renderNoRelease('尚无可下载的安装包');
         var apk = findApk(release);
         if (apk.digest && manifest.sha256 && apk.digest !== 'sha256:' + String(manifest.sha256).toLowerCase()) {
@@ -244,7 +208,6 @@
         return renderLatest(apk, {
           version: version,
           date: formatDate(release.published_at),
-          title: release.name,
           notes: release.body,
           htmlUrl: release.html_url
         });
@@ -253,7 +216,7 @@
       /* 清单读到了、但 GitHub 接口不可用 → 查不了 Release，就不知道清单数字是否属实。
          这时宁可只说「取不到」，也不把清单当权威 —— 否则 Release 缺失时页面会
          显示一个不存在的版本号和一条 404 链接，比不显示更糟。 */
-      renderUnreachable('获取失败');
+      renderNoRelease('暂时无法确认版本');
     });
   }
 
@@ -269,7 +232,7 @@
     return '' +
       '<article class="release">' +
         '<header>' +
-          '<h3>' + escapeHtml(o.version) + '</h3>' +
+          '<h2>' + escapeHtml(o.version) + '</h2>' +
           (o.date ? '<time>' + escapeHtml(o.date) + '</time>' : '') +
           (o.prerelease ? '<span class="tag-chip">预发布</span>' : '') +
           (o.static ? '<span class="tag-chip static-chip">本站清单</span>' : '') +
@@ -291,7 +254,9 @@
     if (!host) return;
 
     loadManifest().then(function (v) {
-      if (!v || !v.versionName) {
+      // 发版前文案可先于机器字段更新，不能把新版本说明挂在旧版本号下。
+      var heading = v && /^#\s+v?(\d+\.\d+\.\d+)\b/.exec(v.changelog);
+      if (!v || !v.versionName || (heading && heading[1] !== v.versionName)) {
         showFailure('[data-changelog]', '暂时取不到更新日志，可以直接去 GitHub Releases 查看。');
         return;
       }
@@ -301,7 +266,7 @@
           notes: v.changelog,
           static: true
         }) +
-        '<p class="notice">这条记录来自本站的版本清单，只含最新正式版；' +
+        '<p class="notice">这条说明来自本站清单。' +
         '完整历史请到 <a href="' + RELEASES_PAGE + '">GitHub Releases</a> 查看。</p>';
     });
   }
@@ -328,6 +293,75 @@
         }).join('');
       })
       .catch(loadChangelogFromStatic);
+  }
+
+  var header = document.querySelector('.site-header');
+  var menu = header.querySelector('.menu');
+  var theme = header.querySelector('.theme');
+  var systemTheme = matchMedia('(prefers-color-scheme: dark)');
+
+  function setDark(dark) {
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    theme.setAttribute('aria-label', dark ? '切换为浅色' : '切换为深色');
+  }
+
+  // Only remember an explicit theme choice for this tab. Storage may be blocked.
+  var chosenTheme;
+  try {
+    chosenTheme = sessionStorage.getItem('theme');
+  } catch (error) {
+    if (error.name !== 'SecurityError') throw error;
+  }
+  setDark(chosenTheme ? chosenTheme === 'dark' : systemTheme.matches);
+  theme.hidden = false;
+  theme.onclick = function () {
+    setDark(document.documentElement.dataset.theme !== 'dark');
+    try {
+      sessionStorage.setItem('theme', document.documentElement.dataset.theme);
+    } catch (error) {
+      if (error.name !== 'SecurityError' && error.name !== 'QuotaExceededError') throw error;
+    }
+  };
+
+  function toggleMenu(open) {
+    menu.setAttribute('aria-expanded', String(open));
+    header.classList.toggle('open', open);
+  }
+
+  menu.hidden = false;
+  header.classList.add('ready');
+  menu.onclick = function () {
+    toggleMenu(!header.classList.contains('open'));
+    if (header.classList.contains('open')) header.querySelector('nav a').focus();
+  };
+  document.addEventListener('click', function (event) {
+    if (!menu.contains(event.target)) toggleMenu(false);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && header.classList.contains('open')) {
+      toggleMenu(false);
+      menu.focus();
+    }
+  });
+
+  var contents = document.querySelectorAll('.toc a');
+  if (contents.length) {
+    var sections = Array.from(contents, function (link) { return document.querySelector(link.hash); });
+    var markSection = function () {
+      var index = 0;
+      sections.forEach(function (section, i) {
+        if (section.getBoundingClientRect().top <= 70) index = i;
+      });
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1) {
+        index = sections.length - 1;
+      }
+      if (!contents[index].hasAttribute('aria-current')) {
+        contents.forEach(function (link) { link.removeAttribute('aria-current'); });
+        contents[index].setAttribute('aria-current', 'location');
+      }
+    };
+    markSection();
+    window.addEventListener('scroll', markSection, { passive: true });
   }
 
   document.addEventListener('DOMContentLoaded', function () {
