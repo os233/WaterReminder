@@ -1,6 +1,6 @@
 package com.example.waterreminder.ui
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,23 +10,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.waterreminder.R
 import com.example.waterreminder.data.ActivityLevel
 import com.example.waterreminder.data.Gender
 import com.example.waterreminder.data.GoalCalculator
 import com.example.waterreminder.data.UserPrefs
+import com.example.waterreminder.data.Visitor
 
 /**
  * 首启引导：① 欢迎 ② 资料与目标（推荐值实时计算、可手改）③ 提醒。
@@ -117,6 +117,8 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             .fillMaxSize()
             .safeDrawingPadding()
             .imePadding()
+            .wrapContentWidth(Alignment.CenterHorizontally)
+            .widthIn(max = 600.dp)
             .padding(20.dp)
     ) {
         Text(
@@ -124,6 +126,13 @@ fun OnboardingScreen(onComplete: () -> Unit) {
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(3) { index ->
+                Box(Modifier.weight(1f).height(4.dp).clip(MaterialTheme.shapes.small)
+                    .background(if (index <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant))
+            }
+        }
         Spacer(modifier = Modifier.height(16.dp))
 
         // 每一步独立滚动，底部操作保持可见。
@@ -174,8 +183,8 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 0 -> Column(modifier = Modifier.weight(2f)) {
                     Button(
                         onClick = { step = 1 },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
+                        shape = RoundedCornerShape(18.dp)
                     ) {
                         Text("下一步")
                     }
@@ -191,7 +200,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 }
                 1 -> Button(
                     onClick = { step = 2 },
-                    modifier = Modifier.weight(2f),
+                    modifier = Modifier.weight(2f).heightIn(min = 52.dp),
                     shape = RoundedCornerShape(14.dp),
                     enabled = gender != null && (weightText.isEmpty() || weightKg != null)
                 ) {
@@ -199,7 +208,7 @@ fun OnboardingScreen(onComplete: () -> Unit) {
                 }
                 else -> Button(
                     onClick = { finishOnboarding() },
-                    modifier = Modifier.weight(2f),
+                    modifier = Modifier.weight(2f).heightIn(min = 52.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Text("开始使用")
@@ -232,29 +241,18 @@ private fun WelcomeStep() {
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Spacer(modifier = Modifier.height(30.dp))
-        Image(painterResource(R.drawable.bay_ray), null, Modifier.size(112.dp))
-        Spacer(modifier = Modifier.height(16.dp))
-        Text(
-            text = "欢迎使用喝水提醒",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(20.dp))
-        listOf(
-            "记录每一杯水，按饮料折算水合度",
-            "定时提醒，夜间免打扰自动静默",
-            "桌面小部件与通知一键记录"
-        ).forEach { line ->
-            Text(
-                text = "•  $line",
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(30.dp))
+        TideProgress(Visitor.RAY, 0L, Modifier.fillMaxWidth().height(if (isCompactViewport()) 168.dp else 262.dp)
+            .clip(MaterialTheme.shapes.extraLarge), gallery = true)
+        Spacer(Modifier.height(24.dp))
+        Text("欢迎使用喝水提醒", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(14.dp))
+        Text("记下每一杯，看看今天补了多少水。", color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        Text("不同饮品自动折算，提醒时间由你设置。也可以直接在桌面或通知里记录。",
+            Modifier.padding(horizontal = 14.dp), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(24.dp))
     }
 }
 

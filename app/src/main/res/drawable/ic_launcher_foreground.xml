@@ -2,7 +2,7 @@
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="#FFFFFF"
         android:pathData="M54,21 C48,33 30,48 30,61 A24,24 0,0 0,78 61 C78,48 60,33 54,21Z" />
-    <path android:fillColor="#00658A"
+    <path android:fillColor="@color/ic_launcher_background"
         android:pathData="M29,60 Q42,53 54,59 Q67,65 79,57 L79,62 Q68,72 54,64 Q42,57 29,64Z" />
     <path android:fillColor="#99EBE5"
         android:pathData="M31,64 Q42,58 54,65 Q68,73 77,63 A23,23 0,0 1,31 64Z" />

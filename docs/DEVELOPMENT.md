@@ -127,12 +127,17 @@ cp keystore.properties.example keystore.properties
             HistoryViewModel.kt      # 历史页业务操作：删除 / 撤销 / 清空 / CSV 导出
             ReminderViewModel.kt     # 提醒设置：持有 AlarmManagerHelper，排定决策与免打扰保存
             OnboardingViewModel.kt   # 引导落库编排（个人资料、目标、提醒、小部件）
-            TideProgress.kt          # 静态潮汐与短暂记录反馈
+            TideProgress.kt          # 海景交互、可见性与 EGL 表面生命周期
+            BayRenderer.kt           # OpenGL ES 2.0 水面、光影和海洋伙伴
             SettingsScreen.kt        # 目标、提醒、外观、更新和隐私
             BayScreen.kt             # 可选陪伴、图鉴与背景场景
             RememberToday.kt         # 生命周期感知的「今天」，界面统一日期源
             └── theme/               # 主题配色（海湾配色、深色模式、可选动态色、success 语义色）
 ```
+
+### 海湾美术资源
+
+海景底图和伙伴静帧在 `res/drawable-nodpi/`，GLB 模型和着色器在 `res/raw/`。模型可在支持 glTF 2.0 的工具中查看。渲染器只读取随包的单个三角网格。首个缓冲视图的每个顶点前 28 字节依次为位置、法线和 RGBA8 顶点色。塔螺和海胆在末尾追加 4 个归一化有符号字节（`_MOTION`），步长为 32 字节。塔螺依次存放软足权重、带左右符号的触角位置、头部权重和软体标记，海胆存放棘刺根部的三维坐标和棘刺标记。第二个视图存放无符号 16 位索引。更换模型时保留布局和局部坐标轴，并同步输出图鉴及桌面组件的 WebP 静帧。
 
 ## 数据模型
 

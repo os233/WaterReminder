@@ -101,10 +101,11 @@ fun HistoryScreen(
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        snackbarHost = { FeedbackHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.history)) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
@@ -131,22 +132,26 @@ fun HistoryScreen(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     ChoiceRow(listOf("周", "月", "年"), tab) { tab = it }
                     if (allTotals == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    else when (tab) {
-                        0 -> {
-                            WeeklyStatsSection(report.days, goal, today, report.summary, ::select)
-                            val delta = report.change?.let { if (it >= 0) " · 较前 7 天 +$it ml" else " · 较前 7 天 $it ml" }.orEmpty()
-                            Text("合计 ${report.total} ml · 记录 ${report.summary.loggedDays} 天$delta",
-                                style = MaterialTheme.typography.bodyMedium)
+                    else Surface(shape = MaterialTheme.shapes.large) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = if (tab == 1) 6.dp else 16.dp, vertical = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            when (tab) {
+                                0 -> {
+                                    WeeklyStatsSection(report.days, goal, today, report.summary, ::select)
+                                    val delta = report.change?.let { if (it >= 0) " · 较前 7 天 +$it ml" else " · 较前 7 天 $it ml" }.orEmpty()
+                                    Text("合计 ${report.total} ml · 记录 ${report.summary.loggedDays} 天$delta",
+                                        style = MaterialTheme.typography.bodyMedium)
+                                }
+                                1 -> CalendarView(allTotals.orEmpty(), selectedDate, goal, today, { tab = 0 }) {
+                                    select(LocalDate.parse(it))
+                                }
+                                else -> YearHeatmap(year, today, allTotals.orEmpty(), goal, LocalDate.parse(selectedDate),
+                                    { year = it }, ::select, { select(it); tab = 1 })
+                            }
+                            Text("按当前目标 $goal ml 回算 · 连续达标 $streak 天", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall)
                         }
-                        1 -> CalendarView(allTotals.orEmpty(), selectedDate, goal, today, { tab = 0 }) {
-                            select(LocalDate.parse(it))
-                        }
-                        else -> YearHeatmap(year, today, allTotals.orEmpty(), goal, LocalDate.parse(selectedDate),
-                            { year = it }, ::select, { select(it); tab = 1 })
                     }
-                    Text("按当前目标 $goal ml 回算 · 连续达标 $streak 天", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
-                    HorizontalDivider()
                 }
             }
             val records: @Composable (Modifier) -> Unit = { modifier ->
@@ -165,10 +170,19 @@ fun HistoryScreen(
                     }
                     when {
                         selectedRecords == null -> item { LinearProgressIndicator() }
-                        selectedRecords.isEmpty() -> item { Text("这一天还没有记录") }
+                        selectedRecords.isEmpty() -> item {
+                            Surface(shape = MaterialTheme.shapes.large) {
+                                Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                                    Text("这一天还没有记录", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
                         else -> items(selectedRecords, key = { it.id }) { record ->
-                            SwipeDismissRecordItem(record, { deleteRecord(record) }, { deleteRecord(record) })
-                            HorizontalDivider()
+                            Surface(shape = MaterialTheme.shapes.medium, modifier = Modifier.padding(bottom = 7.dp)) {
+                                Box(Modifier.padding(horizontal = 10.dp)) {
+                                    SwipeDismissRecordItem(record, { deleteRecord(record) }, { deleteRecord(record) })
+                                }
+                            }
                         }
                     }
                 }

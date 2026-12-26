@@ -91,6 +91,7 @@
 | 改动范围 | 必需检查 | 可证明的范围与边界 |
 | --- | --- | --- |
 | Kotlin、Android 资源、依赖或构建逻辑 | `./gradlew assembleDebug`（先设置 `JAVA_HOME`；推荐 JDK 17 或 21） | 编译与资源处理成功；不等价于设备运行正确 |
+| 海景、伙伴模型或着色器 | 在获授权的模拟器或设备核对水波、伙伴动作、图鉴旋转、减少动画与后台暂停 | 构建不编译运行时 GLSL；仅看到静帧不能证明 3D 渲染成功 |
 | 免打扰时段、更新 JSON 逐字段校验、SHA-256、连续达标天数、日历网格、饮料 id 兜底等纯逻辑，或测试本身 | `./gradlew testDebugUnitTest`（JDK 要求同上） | JVM 单元测试通过；不等价于设备运行正确，也不覆盖 Room / 闹钟 / 界面行为 |
 | `docs/version.json`、版本同步脚本或发布相关元数据 | `python scripts/sync_version.py --check` | 检查版本字段、格式、HTTPS URL、版本名匹配、摘要格式及可用构建元数据；不要求 Manifest 版本等于当前源码版本 |
 | `.github/workflows/*.yml` | PyYAML `yaml.safe_load` 解析 | 检查 YAML 可解析；不代表 GitHub Actions 执行成功 |

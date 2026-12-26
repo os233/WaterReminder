@@ -7,11 +7,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -36,6 +37,7 @@ fun WeeklyStatsSection(
     val barColor = MaterialTheme.colorScheme.primary
     val goalLineColor = MaterialTheme.colorScheme.outline
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val track = MaterialTheme.colorScheme.surfaceVariant
 
     Column {
         Row(
@@ -43,7 +45,10 @@ fun WeeklyStatsSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("近 7 天", style = MaterialTheme.typography.titleLarge)
+            Column(Modifier.weight(1f)) {
+                Text("近 7 天 · 有记录日均", style = MaterialTheme.typography.bodySmall, color = labelColor)
+                Text(if (summary.loggedDays > 0) "$avg ml" else "—", style = MaterialTheme.typography.headlineMedium)
+            }
             Text(
                 text = "达标 ${summary.reachedDays}/7 天",
                 fontSize = 12.sp,
@@ -67,13 +72,17 @@ fun WeeklyStatsSection(
             val maxVal = maxOf(goal.toFloat(), (weekData.maxOfOrNull { it.second } ?: 0).toFloat()) * 1.15f
             val barWidth = size.width / weekData.size
             weekData.forEachIndexed { index, (_, total) ->
+                val start = index * barWidth + barWidth * .27f
+                val radius = CornerRadius(10.dp.toPx())
+                drawRoundRect(track, Offset(start, 0f), Size(barWidth * .46f, size.height), radius)
                 if (total > 0) {
                     val barHeight = (size.height * (total / maxVal)).coerceAtLeast(4.dp.toPx())
+                    val tone = if (total >= goal) reachedColor else barColor
                     drawRoundRect(
-                        color = if (total >= goal) reachedColor else barColor,
-                        topLeft = Offset(index * barWidth + barWidth * 0.25f, size.height - barHeight),
-                        size = Size(barWidth * 0.5f, barHeight),
-                        cornerRadius = CornerRadius(5.dp.toPx(), 5.dp.toPx())
+                        brush = Brush.verticalGradient(listOf(tone.copy(.65f), tone), startY = size.height - barHeight),
+                        topLeft = Offset(start, size.height - barHeight),
+                        size = Size(barWidth * .46f, barHeight),
+                        cornerRadius = radius
                     )
                 }
             }
@@ -85,7 +94,7 @@ fun WeeklyStatsSection(
                 color = goalLineColor,
                 start = Offset(0f, goalY),
                 end = Offset(size.width, goalY),
-                strokeWidth = 1.5.dp.toPx(),
+                strokeWidth = 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f))
             )
         }
@@ -104,14 +113,6 @@ fun WeeklyStatsSection(
                         color = if (date == today) barColor else labelColor)
                 }
             }
-        }
-        if (summary.loggedDays > 0) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "有记录日均 $avg ml",
-                fontSize = 13.sp,
-                color = labelColor
-            )
         }
     }
 }

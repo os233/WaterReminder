@@ -113,7 +113,12 @@ private fun CalendarDayCell(
             contentDescription = "$day 日，${status.label}，折算补水 $total 毫升"
         }, shape = CircleShape,
         border = if (isToday) BorderStroke(2.dp, colors.primary) else null,
-        color = if (isSelected) colors.primary else colors.background) {
+        color = when {
+            isSelected -> colors.primary
+            status == DayState.REACHED -> MaterialTheme.successColor.copy(alpha = .13f)
+            status == DayState.LOGGED -> colors.primaryContainer.copy(alpha = .55f)
+            else -> colors.surface
+        }) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(day.toString(), fontSize = 14.sp, lineHeight = 16.sp)
             Text(when (status) {

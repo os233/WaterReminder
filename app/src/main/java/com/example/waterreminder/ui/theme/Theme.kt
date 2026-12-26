@@ -19,26 +19,26 @@ internal val LocalOptions = compositionLocalOf { DisplayOptions() }
 
 private val DarkColorScheme = darkColorScheme(
     primary = NightBlue, onPrimary = Ink,
-    primaryContainer = Color(0xFF174E5B), onPrimaryContainer = Shallows,
-    secondary = Lagoon, onSecondary = Ink, secondaryContainer = Color(0xFF1E4650),
+    primaryContainer = Color(0xFF184671), onPrimaryContainer = Shallows,
+    secondary = Lagoon, onSecondary = Ink, secondaryContainer = Color(0xFF1D4254),
     onSecondaryContainer = Shallows, tertiary = Sun, onTertiary = Ink,
-    background = Ink, onBackground = Foam, surface = Ink, onSurface = Foam,
-    surfaceVariant = Color(0xFF1B404B), onSurfaceVariant = Color(0xFFC6DADD),
-    surfaceContainer = Color(0xFF173B47), surfaceContainerHigh = Color(0xFF1F4955),
-    surfaceContainerHighest = Color(0xFF214854), outline = Color(0xFF8CAFB7),
-    outlineVariant = Color(0xFF365965)
+    background = Color(0xFF071524), onBackground = Foam, surface = Color(0xFF10253B), onSurface = Foam,
+    surfaceVariant = Color(0xFF19354D), onSurfaceVariant = Color(0xFFADC6D9),
+    surfaceContainerLow = Color(0xFF0E2338), surfaceContainer = Color(0xFF142C43), surfaceContainerHigh = Color(0xFF1C364E),
+    surfaceContainerHighest = Color(0xFF22415B), outline = Color(0xFF8CAFB7),
+    outlineVariant = Color(0xFF264159)
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = Ocean, onPrimary = Color.White,
     primaryContainer = Shallows, onPrimaryContainer = Ink, secondary = Color(0xFF006C66),
-    onSecondary = Color.White, secondaryContainer = Shallows, onSecondaryContainer = Ink,
+    onSecondary = Color.White, secondaryContainer = Color(0xFFCBF5ED), onSecondaryContainer = Color(0xFF06483C),
     tertiary = Color(0xFF804F00), onTertiary = Color.White,
     background = Foam, onBackground = Ink, surface = Color.White, onSurface = Ink,
-    surfaceVariant = Color(0xFFE8F2F2), onSurfaceVariant = Color(0xFF45606A),
-    surfaceContainer = Color(0xFFE9F3F2), surfaceContainerHigh = Color(0xFFE1EFEF),
-    surfaceContainerHighest = Color(0xFFDAEAEB), outline = Color(0xFF597884),
-    outlineVariant = Color(0xFFCBDFE1)
+    surfaceVariant = Color(0xFFE7EFF7), onSurfaceVariant = Color(0xFF51687D),
+    surfaceContainerLow = Color.White, surfaceContainer = Color(0xFFECF3FA), surfaceContainerHigh = Color(0xFFE1EEF9),
+    surfaceContainerHighest = Color(0xFFD8E9F8), outline = Color(0xFF597186),
+    outlineVariant = Color(0xFFD8E4ED)
 )
 
 /**

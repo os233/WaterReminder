@@ -52,6 +52,7 @@ Android 系统 / 用户
 - 按功能使用 `HomeViewModel`、`HistoryViewModel`、`ReminderViewModel`、`OnboardingViewModel` 和 `BayViewModel`，手动 factory 构造。UI 通过 `rememberToday()` 决定观察日期，写入按操作发生的本地时间归日。
 - `RememberToday` 提供与生命周期同步的当前日期：进入 `STARTED` 时立即刷新，可见期间每 60 秒轮询。界面日期不得自行缓存成跨生命周期快照；更多约束见 `AGENTS.md`。
 - `theme/` 只承载 Compose 主题、颜色与字体定义。
+- `TideProgress` 管理海景手势与绘制生命周期，`BayRenderer` 在绘制线程加载随包模型和着色器。图鉴缩略图和桌面组件复用同一组静帧。
 - UI 负责呈现和交互，不复制数据存储、闹钟调度或网络协议逻辑。业务操作经 ViewModel 调用数据出口与提醒能力；Compose 直接保留的只有展示态初始化读取（如引导页预填个人资料）与 Snackbar 时机等呈现决策，不要为此再臆造抽象层。
 
 ### 2.3 提醒与系统协调模块 `notification/`
