@@ -1,8 +1,8 @@
 {
-  "versionCode": 16,
-  "versionName": "0.3.1",
-  "apkUrl": "https://github.com/os233/WaterReminder/releases/download/v0.3.1/WaterReminder_v0.3.1_release.apk",
-  "sha256": "8e1bcfb81d7e7cc82e0d0764b771122972d820c6fa19d61270c7d6f6bc1bf20e",
+  "versionCode": 17,
+  "versionName": "0.3.2",
+  "apkUrl": "https://github.com/os233/WaterReminder/releases/download/v0.3.2/WaterReminder_v0.3.2_release.apk",
+  "sha256": "c73cc21050344ee8174ee90cb04ffa94e02a89a2fc92bcafb1479e8a055f78b1",
   "changelog": "# 0.3.2 主要更新\n1. 首页新增动态水波、光影和记水反馈。历史、设置、引导页和桌面组件也换上了海湾主题。\n2. 潮汐湾的六种海洋伙伴都有了 3D 模型和各自的动作。在图鉴上方左右滑动，就能旋转查看。喜欢静态画面可以开启「减少动画」。\n3. 修复喝水提醒可能提前触发的问题。恢复提醒时，如果原定时间已过，会从当前时间重新计时，避免立即补发通知。\n4. 设置提醒时，如需申请通知权限，会在授权流程结束后再保存提醒间隔。打不开通知设置时，可从应用详情页继续操作。",
   "forceUpdate": false
 }
