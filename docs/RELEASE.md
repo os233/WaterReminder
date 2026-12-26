@@ -5,7 +5,7 @@ WaterReminder 的发版流程、版本 Manifest 契约与应用内更新原理�
 ## 发布流程
 
 版本号写在 `app/build.gradle.kts`；**发布 Manifest 是 `docs/version.json`** —— App 内更新
-与官网都读它，机器字段由 CI 在发版时写回，人工只写 `changelog`。GitHub Release 负责托管
+与官网都读它，机器字段由 CI 在发版时写回，人工维护 `changelog` 和 `forceUpdate`。GitHub Release 负责托管
 APK asset 与 Release 页面，页面上的说明由 CI 从 `changelog` 生成（不另写一份）。
 
 ```text
@@ -41,11 +41,9 @@ APK asset 与 Release 页面，页面上的说明由 CI 从 `changelog` 生成�
 
 ```bash
 # 1. 改 app/build.gradle.kts 里的 versionCode 与 versionName（versionCode 必须严格递增）
-# 2. 手写 docs/version.json 的 changelog —— 这是它唯一人工维护的字段
-# 3. 若本版有界面或功能的可见变化：更新 docs/images/ 三张截图（README 界面预览与官网首页
-#    共用同一批文件，改一次两边生效），并同步 docs/index.html 功能卡片与
-#    docs/docs/index.html 文档页文案。版本号、下载链接、更新说明不用管 ——
-#    官网会随 Release 自动更新（原理见下「GitHub Pages」）
+# 2. 更新 docs/version.json 的 changelog，按需调整 forceUpdate，机器字段留给 CI
+# 3. 若有界面或功能变化，同步首页交互示意、docs/images/preview.jpg、README 和使用指南。
+#    按 docs/DEVELOPMENT.md 的「预览官网」检查页面与链接，站点改动独立核对并提交。
 # 4. 本地构建 + 归档 + 校验（不会改 version.json 的机器字段，原因见下）
 ./scripts/release.sh
 # 5. 提交并推 master（只加这两个文件；不要 git add -A，会扫进无关残留）
@@ -153,12 +151,10 @@ CI 会构建签名 APK、建一个标着 **Pre-release** 的 Release 并上传 a
 **② 官网的判断依据与兜底。** `site.js` 读它拿到「期望的 `versionName`」，再去
 `GET /releases/tags/v<versionName>`，证实这个版本**真的存在**（且挂着 `.apk` asset）才显示 ——
 未认证的 API 只有 **60 次/小时、配额按出口 IP 共享**，但绝不能因此把 `version.json` 当权威：
-它是手工维护的，Release 被删时不会跟着变，照它显示就会把不存在的版本号和一条 404 直链
+删除 Release 不会同步清空清单。直接照清单显示，可能把不存在的版本号和一条 404 直链
 当正式版本发出去。取不到版本信息时页面明说取不到。
 
-**②b** 更新日志页在 API 失败**或列表为空**时读它渲染一条带「本站清单」标签的记录 ——
-这是唯一一处 `version.json` 会成为展示内容的地方，且明确标注了来源。因此
-**`changelog` 要认真写**：API 失败时官网直接拿它当更新说明显示。
+**②b 更新日志页** 在 API 失败或列表为空时，可展示一条带「本站清单」标签的说明。发版过程中，若清单说明的首行版本标题和 `versionName` 不一致，兜底时只引导读者去 Releases 查看，避免把待发布的改动写到旧版名下。
 
 字段与维护者：
 
@@ -220,15 +216,13 @@ Pages 源为 `master` 分支的 `/docs` 目录，站点就是 `docs/` 下的静�
 
 | 路径 | 内容 |
 | --- | --- |
-| `/` | 首页：功能、界面一览、水合系数、最新版本 |
+| `/` | 首页展示饮品试记、历史与潮汐湾预览，并核对正式安装包 |
 | `/download/` | 下载页：最新版本、APK 直链、SHA-256 |
-| `/docs/` | 使用文档与常见问题 |
-| `/changelog/` | 更新日志，前端读 GitHub Releases API，失败或列表为空时退到 `version.json` 里的最新正式版 |
+| `/docs/` | 使用指南、饮品系数与常见问题 |
+| `/changelog/` | 更新日志读取 GitHub Releases，失败或空列表时可展示带来源的清单说明 |
 | `/privacy/` | 隐私政策 |
 
-`docs/assets/site.js` 在浏览器里请求 GitHub 的公开 API，所以版本信息与更新日志都不需要手工同步 ——
-Release 一发布，页面内容就跟着变。功能介绍、使用文档与界面截图是静态文案，需要随发版手动同步，
-对应「发布流程」的第 3 步。
+`docs/assets/site.js` 在浏览器里请求 GitHub 公开 API。CI 写回清单、Pages 部署完成后，首页和下载页按新版本号核对正式包。功能介绍、使用指南和界面示意需要按发布流程第 3 步手动同步。
 
 未认证的 API 只有 60 次/小时，且配额**按出口 IP 共享**（公司、校园网、运营商 NAT 下很容易被
 别人的请求用光）。但这**不是**把 `version.json` 当权威来显示的理由：发布清单记录的是发布时的信息，
@@ -237,19 +231,10 @@ Release 被删了它不会跟着变。所以首页与下载页的判断顺序是
 1. 读 `version.json` 拿到期望的 `versionName`；
 2. 拿它去 `GET /releases/tags/v<versionName>`，核对正式非草稿 Release、预期 APK 名、上传状态和官方地址；
 3. 成立才显示版本号、直链与 SHA-256（仅展示 GitHub 计算的 `digest`，与清单冲突时停用直链）；
-   不成立就显示「vX.Y.Z 尚无可下载的安装包」并把按钮指向 Releases 页面。
+   核对失败时说明原因，隐藏未证实的版本号和直链，按钮指向 Releases 页面。
 
-这样 API 挂掉时页面**不会**回退去显示一个未经证实的清单版本号 —— 那正是「Release 已删、
-Manifest 还指着它」时把死链当正式版本发出去的原因。取不到版本信息时宁可明说取不到，
-也不猜。`version.json` 仍然只保留一条记录，所以更新日志页的兜底不是完整历史，
-它只是保证「API 挂掉时页面不会空着、也不会和首页显示的版本号自相矛盾」。
+`/releases/latest` 无法证明清单所指的安装包存在，因此首页和下载页查询指定的 tag。更新日志页的「本站清单」记录不提供清单中的下载直链。
 
-首页/下载页读 `version.json` 却只把它当「期望值」，还有一层原因：GitHub 的
-`/releases/latest` 完全不看版本号，Release 被删光、只剩一个预发布时，它会把 beta
-的 tag 和 asset 当成「最新版」交给首页 —— 本项目确实发生过这个状态。走 tag 接口就不会。
-
-API 返回**空列表**时更新日志页走 `version.json` 兜底：那多半是 Release 被删了而 Manifest 还在，
-这时写「还没有发布过版本」会和 Manifest 冲突。兜底记录带「本站清单」标签，不冒充 Release 记录。
 Pages 不只是展示 —— **App 的更新检查也读它**（`/version.json`），见「应用内更新怎么工作」。
 
 ## CI
@@ -286,7 +271,7 @@ tag 过滤器是两条 glob：`v[0-9]*.[0-9]*.[0-9]*`（正式）与 `v[0-9]*.[0
 才装得到 —— 这也是它安全的原因。
 
 ⚠️ 预发布必须标记为 prerelease（当前工作流通过 GitHub API 设置）而不是「建好再手改」：一旦某个 Release 没被标成 prerelease，
-它就会成为 `/releases/latest` 的候选，beta 会被顶到官网首页的下载按钮上。
+它就可能成为 `/releases/latest` 的候选，影响直接访问 GitHub 最新发布页的用户。官网首页单独按清单指定的正式 tag 核对。
 
 release 工作流需要在仓库 Settings → Secrets and variables → Actions 配好
 `KEYSTORE_BASE64`（`base64 -w0 water_keystore.jks`）、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`；

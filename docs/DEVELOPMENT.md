@@ -68,6 +68,18 @@ cp keystore.properties.example keystore.properties
 
 缺少 `keystore.properties` 或密钥库路径无效时，打包会在 `packageRelease` 阶段直接中止并给出提示 —— 这是刻意设计的，避免又产出一个装不上的未签名 APK。发布流程见 [RELEASE.md](RELEASE.md)。
 
+## 预览官网
+
+在仓库根目录运行以下命令，打开 [本地首页](http://127.0.0.1:8000/)。按 Ctrl+C 停止服务。站点直接使用静态文件，无需安装前端依赖。
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+- 首页的网页预览使用构造数据，刷新后重置。饮品和伙伴信息对应 `DrinkType.kt`、`BayProgress.kt`，布局参考 `WaterReminderScreen.kt`、`HistoryScreen.kt` 和 `BayScreen.kt`。网页不运行 Android 着色器。
+- 修改预览时，同步核对 [README](../README.md) 与[使用说明](USAGE.md)共用的 `images/preview.jpg`。网站的 `images/bay_*.webp` 和 `images/lagoon.jpg` 来自海湾开发版的美术资源。
+- 预览下载和日志时需要联网。站点读取当前工作树的 `version.json`，可能与线上清单不同。详见[发布与维护](RELEASE.md)。
+
 ## 项目结构
 
 ```
@@ -82,13 +94,13 @@ cp keystore.properties.example keystore.properties
 ├── docs/                        # GitHub Pages 官网（Pages 源就是这个目录）+ 本仓库的主题文档
 │   ├── index.html               # 首页
 │   ├── download/ changelog/     # 下载页、更新日志（官网核对正式包，仅日志允许清单兜底）
-│   ├── docs/ privacy/           # 使用文档、隐私政策
+│   ├── docs/ privacy/           # 使用指南、隐私政策
 │   ├── ACCEPTANCE.md            # 分批自动检查、真机验收和回滚
 │   ├── KNOWN_ISSUES.md          # 已知问题与局限（「提醒不响」的排查入口也在这里）
 │   ├── USAGE.md DEVELOPMENT.md  # 功能与使用说明、开发与构建（本文件）
 │   ├── RELEASE.md BACKGROUND.md # 发布与维护、后台提醒与 ROM 行为
-│   ├── images/                  # README 界面截图
-│   ├── assets/                  # style.css + site.js
+│   ├── images/                  # 网页海景、伙伴静帧、界面示意与旧版存档
+│   ├── assets/                  # 站点样式与脚本、首页交互预览、站点图标
 │   └── version.json             # 发布 Manifest：App 内更新与官网都读它（机器字段由 CI 写）
 ├── app/release/                 # 本地 APK 留档（已 gitignore，不入库；分发走 GitHub Releases）
 └── app/src/main/

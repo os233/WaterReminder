@@ -1,63 +1,66 @@
-# 喝水提醒 WaterReminder
+# 喝水提醒 · WaterReminder
 
-[![Latest Release](https://img.shields.io/github/v/release/os233/WaterReminder)](https://github.com/os233/WaterReminder/releases/latest)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-Android%208.0%2B-3DDC84)
+一个开源、无广告、无账号、本地隐私存储的 **Android 喝水提醒与饮水记录应用**（Kotlin + Material 3）。支持快捷打卡、桌面小组件、多饮品补水折算、定时提醒与免打扰、年度热力图统计及 CSV 导出。打开「潮汐湾」，在有记录的日子里遇见海洋伙伴。
 
-一个开源、无广告、无账号的 Android 饮水记录工具。可以只用快捷记录和提醒，也可以开启「潮汐湾」，让不同日子的记录慢慢填满一座小海湾。
+**[下载正式版](https://os233.github.io/WaterReminder/download/)**　·　[官网交互预览](https://os233.github.io/WaterReminder/)　·　[使用指南](docs/USAGE.md)　·　[更新日志](https://github.com/os233/WaterReminder/releases)
 
-[项目官网](https://os233.github.io/WaterReminder/) · [使用说明](docs/USAGE.md) · [设备验收清单](docs/ACCEPTANCE.md)
+[![开发版界面示意。左侧是带海景进度和三档容量的今天页，中间是深色的七天统计，右侧是潮汐湾伙伴图鉴。](docs/images/preview.jpg)](https://os233.github.io/WaterReminder/)
 
-## 旧版界面存档
+> 图中是按开发版布局制作的网页示意，使用示例数据。正式安装包的功能以 [Release 说明](https://github.com/os233/WaterReminder/releases) 为准。
 
-下图保留旧版布局供对照。以下功能说明对应当前开发源码，正式安装包功能以发布说明为准。
+## 从第一杯开始
 
-| 首页 · 浅色 | 首页 · 深色 | 历史与统计 |
-| --- | --- | --- |
-| ![首页浅色](docs/images/home-light.png) | ![首页深色](docs/images/home-dark.png) | ![历史页](docs/images/history-light.png) |
+需要 **Android 8.0（API 26）或更高版本**。无需账号，没有广告。第一次打开可以跳过引导，直接记录。
 
-## 功能亮点
+1. **记一杯**　在「今天」选择水、茶、咖啡、果汁或气泡水，点常用容量。也能自定义 1–5000 ml，记错可撤销。
+2. **设提醒**　按需选择每 1、2 或 3 小时提醒，晚上可以跨午夜免打扰。在通知和桌面组件上能直接记水。
+3. **看变化**　点日历回看近七天、月历和年度热力图。在历史页可逐笔查看、删除或导出全部记录。
 
-- **快速记录**　首页切换五种饮品，轻点容量完成记录。三档容量可修改，也可自定义 1–5000 ml。提醒和宽桌面组件共享三档容量，快捷记录固定为水。
-- **折算补水**　按记录保存的系数折算，先汇总再取整。目标支持手动设置，历史达标按当前目标回算。折算仅供日常参考。
-- **潮汐湾**　默认关闭。按不同记录日解锁六种 3D 海洋伙伴，在图鉴里左右滑动可旋转观察。选中的伙伴会出现在首页，桌面组件显示同一模型的静态图。中断没有惩罚，超额没有奖励。
-- **历史**　近七天与上七天对比、月历、年度热力图和逐日明细。支持撤销删除和 CSV 导出。
-- **提醒**　每 1、2 或 3 小时提醒，支持跨午夜免打扰、温柔文案与授权状态提示。实际投递受系统和厂商策略影响。
-- **桌面组件**　按尺寸显示单键、三键或详情入口，每个实例可分别设置主题、单键容量和伙伴。
-- **外观**　首页显示动态海景，记水时杯中液面和海湾会泛起波纹。支持深浅色、系统动态配色、减少动画、触觉反馈和宽屏布局。
-- **更新**　校验清单、正式包来源与 SHA-256。下载完成后需前台确认安装，并检查包名和版本。
+[如何折算饮品](docs/USAGE.md#记一杯)　·　[提醒不响时怎么查](docs/KNOWN_ISSUES.md)　·　[桌面组件与外观](docs/USAGE.md#桌面组件与外观)
 
-## 下载
+## 潮汐湾
 
-- 官网：<https://os233.github.io/WaterReminder/>（首页 / 下载 / 使用文档 / 更新日志 / 隐私政策）
-- 最新版本从 [GitHub Releases](https://github.com/os233/WaterReminder/releases) 获取
-- 系统要求：Android 8.0（API 26）及以上
+在「设置 → 外观与陪伴」里开启。每个有记录的日期算一天，既往记录也计入。无需连续打卡，多喝不会提前解锁。
 
-## 快速上手（开发者）
+| 第 1 天 | 第 3 天 | 第 7 天 | 第 14 天 | 第 30 天 | 第 60 天 |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+| ![小蝠鲼](docs/images/bay_ray.webp) | ![塔螺](docs/images/bay_shell.webp) | ![金色小鱼](docs/images/bay_fish.webp) | ![海星](docs/images/bay_star.webp) | ![珊瑚](docs/images/bay_coral.webp) | ![海胆](docs/images/bay_urchin.webp) |
+| 小蝠鲼 | 塔螺 | 金色小鱼 | 海星 | 珊瑚 | 海胆 |
 
-```bash
+点选图鉴中已发现的伙伴，选择「在首页陪伴我」。桌面组件使用静态图。**开发版**还支持在海景上左右滑动，旋转查看 3D 模型。开启「减少动画」后，水波、气泡和伙伴的自动动作会暂停。
+
+## 数据与隐私
+
+记录和可选资料保存在应用私有空间。应用不主动上传这些数据，联网用于检查更新和下载 APK。Android 可能按系统设置备份或迁移数据。CSV 保存到你选择的位置，**目前不能导回应用**。
+
+[隐私政策](https://os233.github.io/WaterReminder/privacy/)　·　[安装与更新](docs/USAGE.md#安装与更新)
+
+## 本地开发
+
+安装 JDK 17 或 21 和 Android SDK 36，设置 `JAVA_HOME` 并配置 SDK 位置。用 Android Studio 打开仓库根目录，或在 PowerShell 里运行以下命令。
+
+```powershell
 git clone https://github.com/os233/WaterReminder.git
-# Android Studio 打开根目录，Gradle Sync 完成即可运行；或纯命令行：
-export JAVA_HOME=/path/to/jdk-17
-./gradlew assembleDebug
+Set-Location WaterReminder
+.\gradlew.bat assembleDebug testDebugUnitTest
 ```
 
-环境要求与完整构建说明见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
+官网是 `docs/` 下的静态页面，[可直接在本地预览](docs/DEVELOPMENT.md#预览官网)。
 
-## 隐私
-
-记录和可选资料保存在应用私有空间。应用不主动上传这些数据，联网用于检查更新与下载 APK。Android 可能依系统设置备份或迁移数据，CSV 由用户选择保存位置。详见 [/privacy/](https://os233.github.io/WaterReminder/privacy/)。
-
-## 文档
-
-| 文档 | 内容 |
+| 想了解的内容 | 入口 |
 | --- | --- |
-| [docs/USAGE.md](docs/USAGE.md) | 完整功能清单与使用说明（记录 / 目标 / 提醒 / 小部件 / 导出 / 更新） |
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 环境要求、构建、项目结构、数据模型、技术栈 |
-| [docs/RELEASE.md](docs/RELEASE.md) | 发布流程（维护者）、版本 Manifest 契约、应用内更新原理、CI |
-| [docs/BACKGROUND.md](docs/BACKGROUND.md) | 后台提醒与国产 ROM 行为的实测结论 |
-| [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | 已知问题与局限（「提醒不响」排查入口） |
+| 环境、构建与项目结构 | [开发与构建](docs/DEVELOPMENT.md) |
+| 通知权限、精确闹钟与厂商限制 | [后台提醒](docs/BACKGROUND.md) · [已知问题](docs/KNOWN_ISSUES.md) |
+| 模拟器、真机与升级回归 | [设备验收清单](docs/ACCEPTANCE.md) |
+| 发布流程、更新清单和 GitHub Pages | [发布与维护](docs/RELEASE.md) |
+
+<details>
+<summary>查看旧版界面存档</summary>
+
+[浅色首页](docs/images/home-light.png) · [深色首页](docs/images/home-dark.png) · [历史页](docs/images/history-light.png)
+
+</details>
 
 ## 许可证
 
-本项目基于 [MIT License](LICENSE) 开源。
+基于 [MIT License](LICENSE) 开源。

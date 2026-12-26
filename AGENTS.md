@@ -65,7 +65,7 @@
 - Beta tag 使用 `v<versionName>-<后缀>`，源码 `versionName` 必须包含相同后缀。预发布 workflow 也会触发：Release 必须标记 prerelease；不得写回 `docs/version.json`；预发布说明写入带注释 tag，由 workflow 作为 Release 正文来源。Beta 与其正式版共用同一 `versionCode`，这是唯一递增豁免。Beta 不替代 Manifest 所指正式包。
 - 正式 Release 正文取自 tag 指向提交中的 `docs/version.json`。只改 master 的 changelog 后重跑 workflow 不会更新已发布正文。确需补改时用 `git tag -f -a` 移动 tag 并强推该 tag，不要先删除 tag，以免 Releases tag 页面短暂 404。此操作仍属外部发布动作，需用户明确确认。
 - Manifest 的机器字段必须指向真实存在的 Release。删除 Release 后不得手改 Manifest；应按正式发布流程处理。线上 APK 摘要从 Releases API asset 的 `digest` 核验，不得下载大体积 APK。
-- Pages 根目录为 `master/docs`，只放静态文件，不得引入构建步骤。首页和下载页把 `version.json` 的 `versionName` 作为期望版本，再查询对应 Release；仅当 Release 与 `.apk` asset 都存在时显示下载。查不到时显示无可下载包并链接 Releases，不能回退展示 Manifest 中的旧版本或 apkUrl。更新日志 API 失败或列表为空时，可用带「本站清单」来源标记的兜底记录。不得在 `version.json` 外另存版本清单。
+- Pages 根目录为 `master/docs`，只放静态文件，不得引入构建步骤。首页和下载页把 `version.json` 的 `versionName` 作为期望版本，再查询对应 Release；仅当 Release 与 `.apk` asset 都存在时显示下载。查不到时显示无可下载包并链接 Releases，不能回退展示 Manifest 中的旧版本或 apkUrl。更新日志 API 失败或列表为空时，可用带「本站清单」来源标记的兜底记录。若更新说明首行的版本标题与 `versionName` 不一致，日志页仅引导查看 Releases。不得在 `version.json` 外另存版本清单。
 - 本机没有 `gh` CLI。查询 Release/asset 使用 `curl -sL https://api.github.com/repos/os233/WaterReminder/releases` 并用 Python 解析。Pages 设置不能通过可用 API 修改；需要更改 Pages 源时由用户在网页操作，代理不得反复尝试。
 
 ### 6. GitHub Actions 维护约束

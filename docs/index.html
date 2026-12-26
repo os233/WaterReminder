@@ -1,234 +1,228 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>喝水提醒 WaterReminder — 简单、开源的饮水提醒 App</title>
-<meta name="description" content="WaterReminder 是一个轻量的 Android 喝水提醒应用：按小时提醒喝水，首页、通知、桌面小部件都能一键记录，并按饮品类型折算当日补水量。开源、无广告、无账号、应用不主动上传记录。">
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2.6c3.9 4.5 6.4 7.9 6.4 11.2A6.4 6.4 0 0 1 12 20.2a6.4 6.4 0 0 1-6.4-6.4c0-3.3 2.5-6.7 6.4-11.2Z' fill='%231b7cc0'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="assets/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>喝水提醒 · WaterReminder</title>
+  <meta name="description" content="开源的 Android 饮水记录应用。试记一杯，查看每周趋势，认识潮汐湾的六位海洋伙伴。无广告，无需账号。">
+  <link rel="icon" href="assets/drop.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/preview.css">
+  <link rel="preload" as="image" href="images/sea.jpg">
+  <script defer src="assets/site.js"></script>
+  <script defer src="assets/preview.js"></script>
 </head>
-<body>
+<body class="home">
+  <a class="skip" href="#main">跳至正文</a>
+  <header class="site-header">
+    <div class="wrap topbar">
+      <a class="brand" href="./"><img src="assets/drop.svg" width="36" height="40" alt="">WaterReminder</a>
+      <nav id="nav" aria-label="主导航">
+        <a href="./" aria-current="page">首页</a>
+        <a href="download/">下载</a>
+        <a href="docs/">使用指南</a>
+        <a href="changelog/">更新日志</a>
+        <a href="privacy/">隐私政策</a>
+      </nav>
+      <div class="tools">
+        <button type="button" class="theme" aria-label="切换深浅主题" hidden><svg class="icon i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 14.3A9 9 0 0 1 9.7 3.4a9 9 0 1 0 10.9 10.9Z"/></svg><svg class="icon i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+        <a class="github" href="https://github.com/os233/WaterReminder" aria-label="GitHub 仓库"><svg class="icon i-github" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .9a11.4 11.4 0 0 0-3.6 22.2c.57.1.78-.25.78-.55v-2.1c-3.18.68-3.85-1.34-3.85-1.34-.51-1.33-1.27-1.68-1.27-1.68-1.04-.7.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.02 1.76 2.68 1.25 3.33.95.11-.73.4-1.24.73-1.53-2.54-.3-5.21-1.28-5.21-5.66 0-1.26.45-2.29 1.18-3.1-.12-.29-.51-1.45.11-3.03 0 0 .96-.31 3.14 1.17a10.9 10.9 0 0 1 5.73 0c2.17-1.48 3.13-1.17 3.13-1.17.62 1.58.23 2.74.11 3.03a4.49 4.49 0 0 1 1.19 3.1c0 4.39-2.68 5.36-5.22 5.65.41.36.77 1.05.77 2.13v3.1c0 .31.21.67.79.55A11.4 11.4 0 0 0 12 .9Z"/></svg><span>GitHub</span><svg class="icon i-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+        <button type="button" class="menu" aria-controls="nav" aria-expanded="false" aria-label="导航菜单" hidden><svg class="icon i-menu" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <p class="kicker"><svg class="icon i-wave" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q2.5 2.5 5 0t5 0 5 0 5 0M2 13q2.5 2.5 5 0t5 0 5 0 5 0M2 18q2.5 2.5 5 0t5 0 5 0 5 0"/></svg> 喝水提醒</p>
+          <h1>记一杯水，<br><em>养一片海。</em></h1>
+          <p class="lead">一款开源的 Android 喝水提醒应用。<br>定时提醒，轻松记录，遇见六位海洋伙伴。</p>
+          <div class="actions">
+            <a class="primary btn" data-download href="https://github.com/os233/WaterReminder/releases"><svg class="icon i-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></svg><svg class="icon i-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg><span>查看发布页</span></a>
+            <a class="btn secondary" href="docs/"><svg class="icon i-book" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1Zm0 0v14"/></svg>使用指南</a>
+          </div>
+          <p class="meta"><span><svg class="icon i-android" viewBox="0 0 24 24" aria-hidden="true"><path stroke="none" fill="currentColor" d="M2 17a10 10 0 0 1 20 0Zm5-4a1 1 0 1 0 2 0 1 1 0 1 0-2 0Zm8 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0Z" fill-rule="evenodd"/><path d="m5 4 3 5m11-5-3 5"/></svg> Android&nbsp;8.0+</span><a href="download/" data-latest-version aria-live="polite">版本与安装说明</a></p>
+        </div>
+        <figure class="preview" aria-label="开发版交互示意，使用示例数据">
+          <div class="phone">
+            <div class="screen">
+              <div class="status" aria-hidden="true">14:20
+                <svg viewBox="0 0 54 14" width="54" fill="currentColor">
+                  <path d="M0 4Q8-2 16 4L8 13Z M19 12L30 1V12Z"/>
+                  <rect x="36" y="2" width="16" height="10" rx="2" fill="none" stroke="currentColor"/>
+                  <path d="M38 4h11v6H38zM53 5h1v4h-1z"/>
+                </svg>
+              </div>
+              <div class="app-page" id="today" aria-label="今日记录">
+                <div class="app-top">
+                  <div><b>今天</b><small>6月21日 星期日</small></div>
+                  <button data-view="history" aria-label="预览历史"><svg class="icon i-calendar" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 14h.5m3.5 0h.5m3.5 0h.5M8 17h.5m3.5 0h.5"/></svg></button>
+                  <a href="docs/#settings" aria-label="阅读设置说明"><svg class="icon i-settings" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.5 2.5 1.4 2.4-.6 2 3.4-1.9 1.9v2.8l1.9 1.9-2 3.4-2.4-.6-2.5 1.4L14 22h-4l-.6-2.5-2.5-1.4-2.4.6-2-3.4 1.9-1.9v-2.8L2.5 8.7l2-3.4 2.4.6 2.5-1.4Z"/><circle cx="12" cy="12" r="3.5"/></svg></a>
+                </div>
+                <div class="lagoon">
+                  <div><svg class="icon i-water" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM9 15q0 2 3 3"/></svg> 折算补水</div>
+                  <div class="amount"><strong aria-live="polite">1,200</strong> ml</div>
+                  <a href="docs/#goal">目标 2,000 ml <svg class="icon i-edit" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4-12 12-5 1 1-5Zm-2 2 4 4"/></svg></a>
+                  <img src="images/bay_ray.webp" alt="">
+                  <div class="progress"><b>60%</b><span>还差 800 ml</span></div>
+                  <div class="track"><div></div></div>
+                </div>
+                <div class="app-row"><b>记一杯</b><button class="custom">＋ 自定义</button></div>
+                <div class="drinks" role="group" aria-label="预览饮品">
+                  <button data-ratio="100" data-color="#29b6f6" aria-pressed="true"><svg class="icon i-water" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM9 15q0 2 3 3"/></svg>水</button>
+                  <button data-ratio="95" data-color="#66bb6a" aria-pressed="false"><svg class="icon i-tea" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h15v3q0 6-7 6h-1q-7 0-7-6Zm15 1h2q4 3-2 5M10 10Q8 3 16 3q1 5-6 7ZM4 22h13"/></svg>茶</button>
+                  <button data-ratio="80" data-color="#8d6e63" aria-pressed="false"><svg class="icon i-coffee" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13v8q0 4-4 4H8q-4 0-4-4Zm13 2h3q4 4-3 6M8 2Q6 3 8 5m5-3q-2 1 0 3"/></svg>咖啡</button>
+                  <button data-ratio="85" data-color="#ffa726" aria-pressed="false"><svg class="icon i-juice" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16l-3 15H7Zm2 6q3-2 6 0t6 0m-5 4 3-14h5"/></svg>果汁</button>
+                  <button data-ratio="100" data-color="#ab47bc" aria-pressed="false"><svg class="icon i-soda" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14l-2 18H7ZM6 9h12m-9 4h.3m4.7-1h.3M12 17h.3"/></svg>气泡水</button>
+                </div>
+                <div class="cups" role="group" aria-label="试记一杯">
+                  <button data-ml="200"><span class="glass" style="--fill:32%"></span><b>+200</b> ml</button>
+                  <button data-ml="350"><span class="glass" style="--fill:56%"></span><b>+350</b> ml</button>
+                  <button data-ml="500"><span class="glass" style="--fill:81%"></span><b>+500</b> ml</button>
+                </div>
+                <a class="app-tile" href="docs/#reminders">
+                  <i><svg class="icon i-bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8ZM10 21q2 1.8 4 0"/></svg></i><div><b>定时提醒</b><small>每 2 小时提醒一次 · <span>下次计划 6/21&nbsp;16:00</span></small></div><i><svg class="icon i-settings" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.5 2.5 1.4 2.4-.6 2 3.4-1.9 1.9v2.8l1.9 1.9-2 3.4-2.4-.6-2.5 1.4L14 22h-4l-.6-2.5-2.5-1.4-2.4.6-2-3.4 1.9-1.9v-2.8L2.5 8.7l2-3.4 2.4.6 2.5-1.4Z"/><circle cx="12" cy="12" r="3.5"/></svg></i>
+                </a>
+                <button class="app-tile" data-view="bay">
+                  <img src="images/bay_ray.webp" alt="">
+                  <span><b>潮汐湾</b><small>已发现 6 / 6 种伙伴</small></span><svg class="icon i-next" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>
+                </button>
+                <div class="toast" hidden><span role="status"></span><button>撤销</button></div>
+              </div>
+              <div class="app-page" id="history" hidden>
+                <div class="app-nav"><button data-view="today" aria-label="返回今天"><svg class="icon i-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M11 5l-7 7 7 7"/></svg></button><b>历史</b><a href="docs/#history">导出 CSV</a></div>
+                <div class="period"><b>周</b><span>月</span><span>年</span></div>
+                <div class="week">
+                  <small>近 7 天 · 有记录日均</small>
+                  <div class="app-row"><strong></strong><small></small></div>
+                  <div class="bars" aria-label="最近七天折算补水量">
+                    <div data-total="1500"><span></span>一</div>
+                    <div data-total="2100"><span></span>二</div>
+                    <div data-total="1750"><span></span>三</div>
+                    <div data-total="2200"><span></span>四</div>
+                    <div data-total="2000"><span></span>五</div>
+                    <div data-total="1650"><span></span>六</div>
+                    <div data-total="1200"><span></span>今</div>
+                  </div>
+                  <div class="sum"></div>
+                  <small class="streak"></small>
+                </div>
+                <b>今天</b>
+                <div class="day-total"></div>
+                <div class="records"></div>
+                <template id="entry">
+                  <div class="app-tile"><i></i><div><b></b><small></small></div><svg class="icon i-bin" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15m-8 4v7m4-7v7"/></svg></div>
+                </template>
+              </div>
+              <div class="app-page" id="bay" hidden>
+                <div class="app-nav"><button data-view="today" aria-label="返回今天"><svg class="icon i-back" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M11 5l-7 7 7 7"/></svg></button><b>潮汐湾</b><span>相遇 60 天</span></div>
+                <div class="aquarium"><img src="images/bay_ray.webp" alt="小蝠鲼"></div>
+                <div class="app-row"><b>小蝠鲼</b><span>✓ 正在陪伴</span></div>
+                <p>胸前一粒小太阳，喜欢在浪尖滑行。</p>
+                <div class="app-row"><b>伙伴图鉴</b><span>6 / 6</span></div>
+                <div class="album" role="group" aria-label="选择预览伙伴">
+                  <button data-story="胸前一粒小太阳，喜欢在浪尖滑行。" aria-pressed="true"><img src="images/bay_ray.webp" alt="">小蝠鲼</button>
+                  <button data-story="潮水退去后，在沙地留下一串小脚印。" aria-pressed="false"><img src="images/bay_shell.webp" alt="">塔螺</button>
+                  <button data-story="从远处游来，鳍尖带着阳光。" aria-pressed="false"><img src="images/bay_fish.webp" alt="">金色小鱼</button>
+                  <button data-story="五只小手，慢悠悠地拥抱海床。" aria-pressed="false"><img src="images/bay_star.webp" alt="">海星</button>
+                  <button data-story="把许多日子，织成一片可以歇脚的树荫。" aria-pressed="false"><img src="images/bay_coral.webp" alt="">珊瑚</button>
+                  <button data-story="一团小小的夜空，藏在海湾最安静的角落。" aria-pressed="false"><img src="images/bay_urchin.webp" alt="">海胆</button>
+                </div>
+                <b>海湾里的朋友都到齐了。</b>
+                <small>每天只算一次，中断不会扣除。删除记录后按实际天数更新。</small>
+              </div>
+              <div class="gesture"></div>
+            </div>
+          </div>
+          <div class="floaters" aria-hidden="true">
+            <img class="ray" src="images/bay_ray.webp" alt="">
+            <img class="fish" src="images/bay_fish.webp" alt="">
+            <i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <figcaption>
+            <div class="switcher" role="group" aria-label="切换开发版预览">
+              <button data-view="today" aria-pressed="true">今天</button>
+              <button data-view="history" aria-pressed="false">历史</button>
+              <button data-view="bay" aria-pressed="false">潮汐湾</button>
+            </div>
+            <p>开发版预览 · 示例数据</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
 
-<header class="site-header">
-  <div class="inner">
-    <a class="brand" href="./">
-      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
-        <path d="M12 2.6c3.9 4.5 6.4 7.9 6.4 11.2A6.4 6.4 0 0 1 12 20.2a6.4 6.4 0 0 1-6.4-6.4c0-3.3 2.5-6.7 6.4-11.2Z"
-              fill="currentColor" opacity=".16"/>
-        <path d="M12 2.6c3.9 4.5 6.4 7.9 6.4 11.2A6.4 6.4 0 0 1 12 20.2a6.4 6.4 0 0 1-6.4-6.4c0-3.3 2.5-6.7 6.4-11.2Z"
-              stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        <path d="M9 13.4c0 1.7 1.3 3 3 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
-      喝水提醒
-    </a>
-    <nav class="nav">
-      <a href="./" aria-current="page">首页</a>
-      <a href="download/">下载</a>
-      <a href="docs/">使用文档</a>
-      <a href="changelog/">更新日志</a>
-      <a href="privacy/">隐私政策</a>
-    </nav>
-  </div>
-</header>
-
-<main>
-
-  <section class="hero">
-    <div class="text">
-      <h1>喝水提醒 WaterReminder</h1>
-      <p class="lede">按小时提醒你喝水。首页、通知、桌面小部件都能一键记录，并按饮品类型折算当日补水量。开源、无广告、无账号、应用不主动上传记录。</p>
-      <div class="actions">
-        <a class="btn btn-primary" data-download href="https://github.com/os233/WaterReminder/releases">
-          下载 APK
+    <dialog aria-labelledby="custom-title">
+      <form>
+        <h2 id="custom-title">自定义容量</h2>
+        <p class="muted">仅用于网页预览，刷新页面后重置。</p>
+        <label>容量（ml）<input type="number" min="1" max="5000" required placeholder="1–5000" autofocus></label>
+        <div class="actions">
+          <button class="btn secondary" type="button">取消</button>
+          <button class="btn primary">记一杯</button>
+        </div>
+      </form>
+    </dialog>
+    <section class="wrap features" aria-labelledby="features">
+      <div class="center">
+        <h2 id="features">喝水这件小事</h2>
+        <p class="muted">选一种饮品，点一只杯子，试试上方预览。<br>刷新即可重置。正式版功能见<a href="changelog/">更新日志</a>。</p>
+      </div>
+      <div class="columns">
+        <a href="docs/#record">
+          <svg class="icon i-water" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM9 15q0 2 3 3"/></svg><h3>随手记一杯 <svg class="icon i-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h3>
+          <p>茶、咖啡、果汁也能记。选好饮品和容量，首页就会显示折算后的补水量。</p>
         </a>
-        <a class="btn btn-ghost" href="https://github.com/os233/WaterReminder">查看源码</a>
+        <a href="docs/#reminders">
+          <svg class="icon i-bell" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8ZM10 21q2 1.8 4 0"/></svg><h3>按你的作息提醒 <svg class="icon i-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h3>
+          <p>每隔一到三小时提醒一次。晚上开免打扰，白天从通知或桌面组件直接记水。</p>
+        </a>
+        <a href="docs/#history">
+          <svg class="icon i-chart" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9m8 11V4m8 16v-7"/></svg><h3>回看这一周 <svg class="icon i-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></h3>
+          <p>比较前后两周的变化，翻月历看某天喝了什么，或把所有记录导出成 CSV。</p>
+        </a>
       </div>
-      <p class="small muted">
-        最新版本 <strong data-latest-version>读取中…</strong>
-        <span data-latest-date></span>
-      </p>
-      <ul class="badges">
-        <li>MIT 开源</li>
-        <li>无广告 · 无账号</li>
-        <li>应用不主动上传记录</li>
-        <li>Android 8.0+</li>
-      </ul>
-    </div>
-    <div class="mark">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="images/home-dark.png">
-        <img src="images/home-light.png" width="1080" height="1920"
-             alt="喝水提醒旧版首页截图：水球进度环、五张饮品快速记录卡与 +200 / +350 / +500 三档快捷按钮">
-      </picture>
-    </div>
-  </section>
-
-  <h2>当前开发版功能</h2>
-  <p class="small muted">正式安装包包含的功能请以发布说明为准。</p>
-  <div class="grid">
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="8.6"/><path d="M12 8.2v7.6M8.2 12h7.6"/>
-        </svg>
+    </section>
+    <section class="wrap bay-section" id="friends" aria-labelledby="companions">
+      <div class="reef">
+        <div>
+          <p class="kicker"><svg class="icon i-wave" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q2.5 2.5 5 0t5 0 5 0 5 0M2 13q2.5 2.5 5 0t5 0 5 0 5 0M2 18q2.5 2.5 5 0t5 0 5 0 5 0"/></svg> 潮汐湾</p>
+          <h2 id="companions">海湾里的新朋友</h2>
+          <p>在设置里开启潮汐湾。每个有记录的日子都算一天。中断不扣进度，多喝也不会提前解锁。</p>
+          <a href="docs/#companions">了解伙伴图鉴 <svg class="icon i-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+        </div>
+        <img src="images/bay_ray.webp" loading="lazy" alt="小蝠鲼">
       </div>
-      <h3>多入口快捷记录</h3>
-      <p>首页、提醒和宽桌面组件共享三档可调容量。首页还可选择饮品，输入 1–5000 ml。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M19 5 5 19"/><circle cx="7.2" cy="7.2" r="2.4"/><circle cx="16.8" cy="16.8" r="2.4"/>
-        </svg>
+      <div class="visitors" role="group" aria-label="查看伙伴与相遇天数">
+        <button data-story="胸前一粒小太阳，喜欢在浪尖滑行。" aria-pressed="true"><img src="images/bay_ray.webp" loading="lazy" alt=""><b>小蝠鲼</b>第 1 天</button>
+        <button data-story="潮水退去后，在沙地留下一串小脚印。" aria-pressed="false"><img src="images/bay_shell.webp" loading="lazy" alt=""><b>塔螺</b>第 3 天</button>
+        <button data-story="从远处游来，鳍尖带着阳光。" aria-pressed="false"><img src="images/bay_fish.webp" loading="lazy" alt=""><b>金色小鱼</b>第 7 天</button>
+        <button data-story="五只小手，慢悠悠地拥抱海床。" aria-pressed="false"><img src="images/bay_star.webp" loading="lazy" alt=""><b>海星</b>第 14 天</button>
+        <button data-story="把许多日子，织成一片可以歇脚的树荫。" aria-pressed="false"><img src="images/bay_coral.webp" loading="lazy" alt=""><b>珊瑚</b>第 30 天</button>
+        <button data-story="一团小小的夜空，藏在海湾最安静的角落。" aria-pressed="false"><img src="images/bay_urchin.webp" loading="lazy" alt=""><b>海胆</b>第 60 天</button>
       </div>
-      <h3>按水合系数折算</h3>
-      <p>根据饮品系数估算当日补水量。例如 200 ml 咖啡折算为 160 ml。仅供日常参考。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="7.8" r="3.4"/><path d="M5.2 20c.9-3.4 3.6-5.3 6.8-5.3s5.9 1.9 6.8 5.3"/>
-        </svg>
+      <p class="story" aria-live="polite">小蝠鲼 · 胸前一粒小太阳，喜欢在浪尖滑行。</p>
+    </section>
+    <section class="wrap closing">
+      <svg class="icon i-shield" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3.5 5.5V11q0 7 8.5 11 8.5-4 8.5-11V5.5Z"/><path d="m8 12 3 3 5-6"/></svg>
+      <div>
+        <h2>记录留在你的手机里</h2>
+        <p>无广告，免注册。应用不主动上传饮水记录。<br>系统备份、换机和 CSV 导出由你管理。</p>
       </div>
-      <h3>个性化目标</h3>
-      <p>首次使用按性别、体重、运动量算出推荐每日目标（EFSA 口径，可手改）；日常可在 1000 – 5000 ml 间以 100 ml 步长调整。</p>
+      <a class="btn secondary" href="privacy/">隐私政策 <svg class="icon i-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></a>
+    </section>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="assets/drop.svg" width="36" height="40" alt="">WaterReminder</a>
+      <nav aria-label="页脚导航">
+        <a href="docs/">使用指南</a>
+        <a href="changelog/">更新日志</a>
+        <a href="privacy/">隐私政策</a>
+        <a href="https://github.com/os233/WaterReminder/issues">反馈问题 <svg class="icon i-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+      </nav>
+      <a href="https://github.com/os233/WaterReminder/blob/master/LICENSE">MIT License</a>
     </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 2.6c3.9 4.5 6.4 7.9 6.4 11.2A6.4 6.4 0 0 1 12 20.2a6.4 6.4 0 0 1-6.4-6.4c0-3.3 2.5-6.7 6.4-11.2Z"/>
-          <path d="M9 13.4c0 1.7 1.3 3 3 3"/>
-        </svg>
-      </div>
-      <h3>潮汐进度与海洋伙伴</h3>
-      <p>记录时水位短暂起伏。可选「潮汐湾」按不同记录日解锁六位伙伴，不要求连续打卡。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M18 9.2a6 6 0 0 0-12 0c0 4.6-1.8 6-1.8 6h15.6s-1.8-1.4-1.8-6"/>
-          <path d="M10.4 19a1.9 1.9 0 0 0 3.2 0"/>
-        </svg>
-      </div>
-      <h3>可靠提醒</h3>
-      <p>1 / 2 / 3 小时间隔循环提醒；免打扰时段支持跨午夜（如 22:00 – 次日 08:00）；开机自动恢复提醒。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5.5 20v-7M12 20V5.5M18.5 20V9.5"/>
-        </svg>
-      </div>
-      <h3>历史与统计</h3>
-      <p>查看近七天对比、月历和年度热力图。按日期回看明细，删除单条可撤销。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="4" y="4" width="16" height="16" rx="3.2"/><path d="M12 4v16M4 12h16"/>
-        </svg>
-      </div>
-      <h3>桌面小部件</h3>
-      <p>组件会随可用空间切换详情、单键和三键布局，可单独设置外观与伙伴。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 4.5V15M8 11.2l4 4 4-4"/><path d="M5 19.5h14"/>
-        </svg>
-      </div>
-      <h3>CSV 导出</h3>
-      <p>历史页一键把全部记录导出为 CSV 备份，用系统文件选择器选保存位置，不需要存储权限。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M20 13.6A8.2 8.2 0 0 1 10.4 4 8.2 8.2 0 1 0 20 13.6Z"/>
-        </svg>
-      </div>
-      <h3>界面与主题</h3>
-      <p>支持深浅模式、可选动态配色、减少动画和宽屏布局。</p>
-    </div>
-    <div class="card feature">
-      <div class="f-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 3.2 19 6v5.2c0 4.4-2.9 7.7-7 9.6-4.1-1.9-7-5.2-7-9.6V6l7-2.8Z"/>
-          <path d="M9.4 11.8l1.9 1.9 3.5-3.9"/>
-        </svg>
-      </div>
-      <h3>本地记录与备份</h3>
-      <p>应用不主动上传记录。Android 可按系统设置备份或迁移。CSV 保存在你选择的位置。</p>
-    </div>
-  </div>
-
-  <h2>旧版界面存档</h2>
-  <p class="small muted">下列截图展示旧版界面。当前开发版已更新导航、进度和统计布局。</p>
-  <div class="screens">
-    <figure>
-      <img src="images/home-light.png" loading="lazy" width="1080" height="1920" alt="首页 · 浅色主题">
-      <figcaption>首页 · 浅色</figcaption>
-    </figure>
-    <figure>
-      <img src="images/history-light.png" loading="lazy" width="1080" height="1920" alt="历史记录页：最近 7 天柱状图、本月达标统计与月历视图">
-      <figcaption>历史与统计</figcaption>
-    </figure>
-    <figure>
-      <img src="images/home-dark.png" loading="lazy" width="1080" height="1920" alt="首页 · 深色主题">
-      <figcaption>首页 · 深色</figcaption>
-    </figure>
-  </div>
-
-  <h2>水合系数</h2>
-  <p class="small muted">例如 200 ml 咖啡按 160 ml 计入当日总量。</p>
-  <table>
-    <thead>
-      <tr><th>饮品</th><th>系数</th><th>说明</th></tr>
-    </thead>
-    <tbody>
-      <tr><td>水</td><td>1.00</td><td>白水</td></tr>
-      <tr><td>茶</td><td>0.95</td><td></td></tr>
-      <tr><td>果汁</td><td>0.85</td><td></td></tr>
-      <tr><td>咖啡</td><td>0.80</td><td></td></tr>
-      <tr><td>气泡水</td><td>1.00</td><td></td></tr>
-    </tbody>
-  </table>
-
-  <h2>最新版本</h2>
-  <div class="card">
-    <div class="version-row">
-      <span class="version-tag" data-latest-version>读取中…</span>
-      <span class="muted small" data-latest-date></span>
-    </div>
-    <p class="small muted" data-latest-size></p>
-    <div class="notes" data-latest-notes>
-      <p class="muted">正在读取更新说明…</p>
-    </div>
-    <p><a href="changelog/">查看完整更新日志 →</a></p>
-  </div>
-
-  <h2>环境要求</h2>
-  <ul class="small">
-    <li>Android 8.0（API 26）及以上</li>
-    <li>开启提醒需允许通知。Android 12 和 12L 还需检查精确闹钟授权。</li>
-    <li>部分国产 ROM 需要手动允许自启动与后台运行，否则提醒会被系统杀掉</li>
-  </ul>
-
-</main>
-
-<footer class="site-footer">
-  <div class="inner">
-    <span>© 2026 WaterReminder · MIT License</span>
-    <span class="links">
-      <a href="download/">下载</a>
-      <a href="docs/">使用文档</a>
-      <a href="changelog/">更新日志</a>
-      <a href="privacy/">隐私政策</a>
-      <a href="https://github.com/os233/WaterReminder">GitHub</a>
-    </span>
-  </div>
-</footer>
-
-<script src="assets/site.js"></script>
+  </footer>
 </body>
 </html>
